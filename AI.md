@@ -1,0 +1,123 @@
+# AI.md — BugClose 缺陷管理平台 · 项目交接文档
+
+> 新对话的 AI：**先完整读本文件**，再按需读 PRD.md / docs/API.md。本文件 = 技术栈 + 目录 + 约定 + 功能清单 + 坑。
+
+## 1. 技术栈
+
+- **后端**：Node.js + Express 4 + Sequelize 6 + MySQL 8（mysql2 驱动）；JWT(jsonwebtoken 9) + bcryptjs 认证；multer 1.4 文件上传；dotenv 配置
+- **前端**：Vue 3（script setup）+ Vite 6 + Element Plus 2.9 + Pinia 2 + vue-router 4 + axios
+- **数据库**：MySQL 8.4，库 `bugtracker`（utf8mb4）；测试库 `bugtracker_test`
+- **部署目标**：阿里云 Windows Server，`D:\bugtracker`，NSSM 服务名 `BugTrackerApp`，生产监听 80 端口
+- **本机 Node**：v24；npm 不在 Git Bash PATH，用 `cmd //c "cd /d <目录> && npm ..."`
+
+## 2. 目录结构与职责
+
+```
+WorkBUG\
+├── AI.md / PRD.md          # 本文件 / 需求文档（确认稿+确认记录，验收依据）
+├── docs\
+│   ├── API.md                    # 前后端接口契约（唯一裁判，改接口必须同步）
+│   ├── 功能测试报告.md            # 每轮改动追加测试章节
+│   └── 阿里云Windows部署指南.md    # 含 NSSM 服务化、忘记密码兜底 SQL
+├── scripts\
+│   ├── start-mysql.bat / stop-mysql.bat        # 本机 MySQL 启停
+│   ├── start-server.bat / stop-server.bat      # 本机 API 启停（日志 server\server.log）
+│   ├── make-upgrade-zip.py                     # 一键打升级包（每轮改 OUT/FILES/README）
+│   ├── fix-workstatus-dirty-data.sql           # 已完结任务 workStatus 脏数据清理（兜底）
+│   └── 云服务器\  # 云端维护 bat（GBK 编码，双击自动提权）
+│       ├── 重启数据库.bat                      # 重启 MySQL84 服务
+│       ├── 关闭重启服务器.bat                  # NSSM 重启 BugTrackerApp
+│       ├── 删除修复旧的脏数据.bat              # 交互式执行 workStatus 清理 SQL
+│       └── 迁移-问题类型需求改提案.bat          # 问题类型 ENUM 一次性迁移（v5 用）
+├── server\
+│   ├── src\index.js       # 入口：连库→sync()（无 alter）→种子→监听；托管 /api + /uploads + client/dist(SPA)
+│   ├── src\models\        # 8 表：users/projects/project_members/issues/issue_comments/issue_logs/attachments/settings
+│   ├── src\routes\        # auth / admin / projects / issues / settings
+│   ├── src\middleware\    # auth.js（JWT + adminOnly + projectMember）、log.js（writeLog）
+│   ├── src\upload.js      # multer 配置（附件大小每次查 settings 表）
+│   ├── scripts\test-api.js        # 契约自测：自管理模式，重建 bugtracker_test + 8090 独立实例，不动主库
+│   ├── scripts\test-integration.js# 集成冒烟：模拟前端真实调用序列
+│   ├── scripts\_test-env.js       # 测试环境搭建/拆除工具
+│   └── uploads\  .env（PORT=80）  server.log
+├── client\
+│   ├── src\views\         # Login / Projects / ProjectDetail / Admin
+│   ├── src\components\    # AppHeader、CreateProjectDialog、project\、issue\（CreateIssueDialog/IssueListPanel/IssueDrawer 等）
+│   ├── src\api\index.js   # axios 封装，全部接口函数
+│   ├── src\stores\auth.js # Pinia 登录态（token 存 localStorage）
+│   ├── src\utils\format.js# 枚举常量 + 展示工具（ISSUE_TYPES 等）
+│   └── dist\              # 构建产物（升级包整体携带）
+└── .mysql-data\           # 本机 MySQL 数据目录（勿删）
+```
+
+## 3. 关键约定
+
+- **枚举直接存中文**：status=未解决/待审核/已解决/已关闭；severity=普通/紧急/严重；workStatus=未开始/进行中；type=缺陷/任务/提案（均为数据库 ENUM）
+- **组件写法**：Vue 3 `<script setup>`；后端 CommonJS；API 返回 `{ message: 'ok' }` 表示成功
+- **issue.seq**：项目内自增编号，事务 + (projectId, seq) 唯一索引 + 冲突重试
+- **附件**：大小上限存 settings 表（maxAttachmentSizeMb，默认 10），multer 每次请求查库即改即生效；扩展名黑名单（exe/bat/cmd/sh 等，前后端各一份，见 format.js / upload.js）
+- **状态流转**：提交→未解决；处理人点"完成"→待审核 **且自动转交给提交人**（写日志「自动转交」）；提交人审核通过→已解决 / 打回→未解决；提交人或 admin 关闭→已关闭
+- **workStatus 不变式**：status ∈ 待审核/已解决/已关闭 时 workStatus 绝不能为进行中——完成/审核通过/关闭三处流转强制回未开始，Issue 模型 beforeSave 兜底
+- **指派**：项目内任何成员可指派，被指派对象必须是本项目成员；成员由 admin 后台管理
+- **视图与角标口径**：`assignedToMeCount` = 我的待办 = status∈未解决/待审核 中（指派给我的 + 我提交但未指派处理人的）；view=todo 同口径；view=assigned = 指派给我的全部状态；角标挂"我的待办"菜单与项目卡片，0 不显示；项目列表页/详情页每 30s 静默轮询（document.hidden 暂停）
+- **权限**：admin 全能；员工只看参与项目；开始工作/完成=处理人（或 admin）；审核=提交人（或 admin）；彻底删除问题/项目/员工=仅 admin
+- **无站内通知**（需求方砍掉）；无自助注册；员工账号由 admin 创建
+
+## 4. 已完成功能清单
+
+| 功能 | 关键文件 |
+|---|---|
+| 登录/JWT/改密/首登强制改密 | server\src\routes\auth.js、client\src\views\Login.vue |
+| 员工管理（建号/禁用/重置密码/彻底删除） | server\src\routes\admin.js、client\src\views\Admin.vue |
+| 项目管理（建/改/归档/封面/彻底删除级联清理） | server\src\routes\projects.js、client\src\views\Projects.vue + Admin.vue |
+| 建项目自动加入创建者为成员 | server\src\routes\projects.js（POST /） |
+| 项目大图标/小图标视图（卡片固定 230px 列宽靠左排列） | client\src\views\Projects.vue |
+| 成员管理（加/删成员） | server\src\routes\projects.js、client\src\components\project\MembersPanel.vue |
+| 问题 CRUD + 三字段流转 + 指派/转交 | server\src\routes\issues.js、client\src\components\issue\* |
+| 问题类型：缺陷/任务/提案 | server\src\models\index.js、client\src\utils\format.js |
+| 我的待办/分配给我/我提交的/全部 四视图 + 红色角标 + 30s 轮询 | server\src\routes\issues.js + projects.js、client\src\views\ProjectDetail.vue + Projects.vue |
+| 评论 + 操作日志 | server\src\routes\issues.js、client\src\components\issue\IssueDrawer.vue |
+| 附件上传/下载/删除（大小可配） | server\src\upload.js + routes\issues.js、settings |
+| 提交问题图片框：按钮/拖拽/多图/自由排序/Ctrl+V 粘贴 | client\src\components\issue\CreateIssueDialog.vue |
+| 详情图片画廊（缩略图+点击放大+翻页）与附件分区 | client\src\components\issue\IssueDrawer.vue |
+| 列表"处理人"列 | client\src\components\issue\IssueListPanel.vue |
+| 项目概况统计面板 | server\src\routes\projects.js（/overview）、ProjectDetail.vue |
+| 仅 admin 彻底删除问题（级联+审计日志） | server\src\routes\issues.js（DELETE /:id）、IssueDrawer.vue |
+| 仅 admin 删除项目（级联+清磁盘文件+审计日志） | server\src\routes\projects.js（DELETE /:id）、Admin.vue |
+| 仅 admin 删除员工（有业务数据拒删建议禁用） | server\src\routes\admin.js（DELETE /users/:id）、Admin.vue |
+| 契约自测 141 断言 + 集成冒烟 40 断言 | server\scripts\test-api.js、test-integration.js |
+
+## 5. 待办与下一步
+
+- 无未完成事项。全部需求已交付，后续按用户要求迭代。
+
+## 6. 已知坑点与注意事项
+
+- **MySQL 本机无 Windows 服务**：`scripts\start-mysql.bat` 拉起的 mysqld 是后台进程，可能被手动关窗杀掉；API 报 ECONNREFUSED 3306 先检查 mysqld 是否在跑。异常关闭后残留 undo_001/undo_002 会阻止下次启动，start-mysql.bat 已内置自动清理（仅在 3306 无监听时删）。
+- **sequelize.sync() 不带 alter**：不会改已有表结构。改 ENUM/表结构必须手动执行 SQL（如 v5 的"需求改提案"迁移 bat）。
+- **ENUM 改名安全顺序**：扩枚举（新旧值共存）→ UPDATE 数据 → 收枚举。直接 UPDATE 新值会因旧枚举不含它而失败。
+- **主库 bugtracker 有用户数据，不要 DROP/清空**；测试一律用 bugtracker_test（test-api.js 自动重建）。
+- **admin 密码可能被用户改过**；重置 SQL 见部署指南（当前本机为 admin123）。
+- **Git Bash 调接口防中文乱码**：请求体写文件后用 `curl.exe --data-binary @file`；curl -d 直接带中文会变乱码导致 400。
+- **云端重启服务**：nssm restart 后若显示 SERVICE_PAUSED，先 `sc.exe continue BugTrackerApp` 或 `taskkill /F /IM node.exe` 再启动；正常应为 SERVICE_RUNNING。
+- **改代码后**：后端改动重启 API 服务生效；前端改动必须 `npm run build` 重新构建 dist。
+- **升级包**：`scripts\make-upgrade-zip.py` 每轮改 OUT 文件名、FILES 清单（只列本轮改动）、README 后运行；client/dist 与升级说明.txt 自动携带。
+- **AI.md 维护**：本文件只在用户明确表示要关闭对话或要求更新时才重写，不必每轮改动都更新。
+
+## 7. 常用命令速查
+
+```bash
+# 本机起服务
+scripts\start-mysql.bat && scripts\start-server.bat 8080   # 实际监听见 server\.env 的 PORT
+# 契约自测（全绿标准）
+cmd //c "cd /d C:\work\AIWorkSpace\Kimi\WorkBUG\server && node scripts\test-api.js"
+# 集成冒烟
+cmd //c "cd /d C:\work\AIWorkSpace\Kimi\WorkBUG\server && node scripts\test-integration.js"
+# 前端构建
+cmd //c "cd /d C:\work\AIWorkSpace\Kimi\WorkBUG\client && npm run build"
+# 打升级包
+python scripts\make-upgrade-zip.py
+```
+
+---
+
+文档末尾时间锚点（仅供判断时效，读取时可忽略）：2026-07-21 重写；彼时契约 141/141、集成 40/40 全绿，升级包版本 v5。

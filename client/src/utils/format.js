@@ -1,0 +1,71 @@
+// 枚举与展示工具
+export const STATUS_TYPES = ['未解决', '待审核', '已解决', '已关闭']
+export const SEVERITY_TYPES = ['普通', '紧急', '严重']
+export const WORK_STATUS_TYPES = ['未开始', '进行中']
+export const ISSUE_TYPES = ['缺陷', '任务', '提案']
+
+export const statusTagType = (s) =>
+  ({ 未解决: 'danger', 待审核: 'warning', 已解决: 'success', 已关闭: 'info' }[s] || 'info')
+
+export const severityTagType = (s) =>
+  ({ 普通: 'primary', 紧急: 'warning', 严重: 'danger' }[s] || 'info')
+
+export const workStatusTagType = (s) =>
+  ({ 未开始: 'info', 进行中: 'success' }[s] || 'info')
+
+export const typeTagType = (t) =>
+  ({ 缺陷: 'danger', 任务: 'primary', 提案: 'success' }[t] || 'info')
+
+// 危险扩展名（与后端一致）
+export const FORBIDDEN_EXTENSIONS = [
+  '.exe', '.bat', '.cmd', '.sh', '.msi', '.dll', '.com', '.scr', '.ps1', '.vbs', '.js'
+]
+
+export const isForbiddenFile = (filename) => {
+  const lower = (filename || '').toLowerCase()
+  return FORBIDDEN_EXTENSIONS.some((ext) => lower.endsWith(ext))
+}
+
+export const isImageMime = (mime, filename) => {
+  if (mime && mime.startsWith('image/')) return true
+  const lower = (filename || '').toLowerCase()
+  return ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg'].some((e) => lower.endsWith(e))
+}
+
+export const formatDate = (v) => {
+  if (!v) return ''
+  const d = new Date(v)
+  if (Number.isNaN(d.getTime())) return String(v).slice(0, 10)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+export const formatDateTime = (v) => {
+  if (!v) return ''
+  const d = new Date(v)
+  if (Number.isNaN(d.getTime())) return String(v)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${y}-${m}-${day} ${hh}:${mm}`
+}
+
+export const formatSize = (bytes) => {
+  if (bytes === null || bytes === undefined) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+// 项目首字母色块
+const COVER_COLORS = ['#0096e0', '#7c5cfc', '#00b8a2', '#f6a13c', '#e8617a', '#5b8ff9']
+export const coverColor = (name) => {
+  let hash = 0
+  for (const ch of String(name || '')) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return COVER_COLORS[hash % COVER_COLORS.length]
+}
+export const coverInitial = (name) => (name || '?').trim().charAt(0).toUpperCase()
