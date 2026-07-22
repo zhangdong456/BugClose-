@@ -83,6 +83,8 @@ const Attachment = sequelize.define('Attachment', {
   size: { type: DataTypes.INTEGER, allowNull: false },
   mime: { type: DataTypes.STRING(100), allowNull: false, defaultValue: 'application/octet-stream' },
   uploadedBy: { type: DataTypes.INTEGER, allowNull: false },
+  // 老图片自动压缩标记（2026-07-22）：超 2 个月任务的图片压缩后置 1，避免重复压缩
+  compressed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
 }, { tableName: 'attachments', updatedAt: false });
 
 const Setting = sequelize.define('Setting', {

@@ -4,7 +4,7 @@
 
 ## 1. 技术栈
 
-- **后端**：Node.js + Express 4 + Sequelize 6 + MySQL 8（mysql2 驱动）；JWT(jsonwebtoken 9) + bcryptjs 认证；multer 1.4 文件上传；dotenv 配置
+- **后端**：Node.js + Express 4 + Sequelize 6 + MySQL 8（mysql2 驱动）；JWT(jsonwebtoken 9) + bcryptjs 认证；multer 1.4 文件上传；jimp 0.22 图片压缩（纯 JS，无原生依赖）；dotenv 配置
 - **前端**：Vue 3（script setup）+ Vite 6 + Element Plus 2.9 + Pinia 2 + vue-router 4 + axios
 - **数据库**：MySQL 8.4，库 `bugtracker`（utf8mb4）；测试库 `bugtracker_test`
 - **部署目标**：阿里云 Windows Server，`D:\bugtracker`，NSSM 服务名 `BugTrackerApp`，生产监听 80 端口
@@ -24,13 +24,15 @@ WorkBUG\
 │   ├── start-server.bat / stop-server.bat      # 本机 API 启停（日志 server\server.log）
 │   ├── make-upgrade-zip.py                     # 一键打升级包（每轮改 OUT/FILES/README）
 │   ├── fix-workstatus-dirty-data.sql           # 已完结任务 workStatus 脏数据清理（兜底）
-│   └── 云服务器\  # 云端维护 bat（GBK 编码，双击自动提权）
+│   └── 云服务器\  # 云端维护 bat（GBK+CRLF 编码，双击自动提权）
 │       ├── 重启数据库.bat                      # 重启 MySQL84 服务
 │       ├── 关闭重启服务器.bat                  # NSSM 重启 BugTrackerApp
 │       ├── 删除修复旧的脏数据.bat              # 交互式执行 workStatus 清理 SQL
-│       └── 迁移-问题类型需求改提案.bat          # 问题类型 ENUM 一次性迁移（v5 用）
+│       ├── 迁移-问题类型需求改提案.bat          # 问题类型 ENUM 一次性迁移（v5 用）
+│       └── 迁移-v6附件压缩标记字段.bat          # attachments 加 compressed 列（v6 用）
 ├── server\
-│   ├── src\index.js       # 入口：连库→sync()（无 alter）→种子→监听；托管 /api + /uploads + client/dist(SPA)
+│   ├── src\index.js       # 入口：连库→sync()（无 alter）→种子→监听→启动图片压缩每日调度
+│   ├── src\imageCompress.js # 老图片自动压缩（jimp）：超 2 个月任务的图片压约一半体积
 │   ├── src\models\        # 8 表：users/projects/project_members/issues/issue_comments/issue_logs/attachments/settings
 │   ├── src\routes\        # auth / admin / projects / issues / settings
 │   ├── src\middleware\    # auth.js（JWT + adminOnly + projectMember）、log.js（writeLog）
@@ -57,9 +59,10 @@ WorkBUG\
 - **附件**：大小上限存 settings 表（maxAttachmentSizeMb，默认 10），multer 每次请求查库即改即生效；扩展名黑名单（exe/bat/cmd/sh 等，前后端各一份，见 format.js / upload.js）
 - **状态流转**：提交→未解决；处理人点"完成"→待审核 **且自动转交给提交人**（写日志「自动转交」）；提交人审核通过→已解决 / 打回→未解决；提交人或 admin 关闭→已关闭
 - **workStatus 不变式**：status ∈ 待审核/已解决/已关闭 时 workStatus 绝不能为进行中——完成/审核通过/关闭三处流转强制回未开始，Issue 模型 beforeSave 兜底
-- **指派**：项目内任何成员可指派，被指派对象必须是本项目成员；成员由 admin 后台管理
-- **视图与角标口径**：`assignedToMeCount` = 我的待办 = status∈未解决/待审核 中（指派给我的 + 我提交但未指派处理人的）；view=todo 同口径；view=assigned = 指派给我的全部状态；角标挂"我的待办"菜单与项目卡片，0 不显示；项目列表页/详情页每 30s 静默轮询（document.hidden 暂停）
+- **指派权限（2026-07-22 收紧）**：转交/指派仅当前处理人或提交人（或 admin）可操作，接口 403 + 前端按钮隐藏；被指派对象必须是本项目成员；成员由 admin 后台管理
+- **视图与角标口径**：`assignedToMeCount` = 我的待办 = status∈未解决/待审核 中（指派给我的 + 我提交但未指派处理人的）；view=todo 同口径；view=assigned = 指派给我的**未完结**任务（2026-07-22 修订：已解决/已关闭自动移出）；角标挂"我的待办"菜单与项目卡片，0 不显示；项目列表页/详情页每 30s 静默轮询（document.hidden 暂停）
 - **权限**：admin 全能；员工只看参与项目；开始工作/完成=处理人（或 admin）；审核=提交人（或 admin）；彻底删除问题/项目/员工=仅 admin
+- **老图片压缩**：任务创建超 2 个月→图片附件自动压缩约一半（>1600px 缩放 + JPEG 质量 50；无透明 PNG/BMP 转 JPEG；<100KB 跳过）；attachments.compressed 幂等标记；启动 30s 首跑 + 每 24h
 - **无站内通知**（需求方砍掉）；无自助注册；员工账号由 admin 创建
 
 ## 4. 已完成功能清单
@@ -72,9 +75,9 @@ WorkBUG\
 | 建项目自动加入创建者为成员 | server\src\routes\projects.js（POST /） |
 | 项目大图标/小图标视图（卡片固定 230px 列宽靠左排列） | client\src\views\Projects.vue |
 | 成员管理（加/删成员） | server\src\routes\projects.js、client\src\components\project\MembersPanel.vue |
-| 问题 CRUD + 三字段流转 + 指派/转交 | server\src\routes\issues.js、client\src\components\issue\* |
+| 问题 CRUD + 三字段流转 + 指派/转交（仅处理人/提交人） | server\src\routes\issues.js、client\src\components\issue\* |
 | 问题类型：缺陷/任务/提案 | server\src\models\index.js、client\src\utils\format.js |
-| 我的待办/分配给我/我提交的/全部 四视图 + 红色角标 + 30s 轮询 | server\src\routes\issues.js + projects.js、client\src\views\ProjectDetail.vue + Projects.vue |
+| 我的待办/分配给我(仅未完结)/我提交的/全部 四视图 + 红色角标 + 30s 轮询 | server\src\routes\issues.js + projects.js、client\src\views\ProjectDetail.vue + Projects.vue |
 | 评论 + 操作日志 | server\src\routes\issues.js、client\src\components\issue\IssueDrawer.vue |
 | 附件上传/下载/删除（大小可配） | server\src\upload.js + routes\issues.js、settings |
 | 提交问题图片框：按钮/拖拽/多图/自由排序/Ctrl+V 粘贴 | client\src\components\issue\CreateIssueDialog.vue |
@@ -84,7 +87,8 @@ WorkBUG\
 | 仅 admin 彻底删除问题（级联+审计日志） | server\src\routes\issues.js（DELETE /:id）、IssueDrawer.vue |
 | 仅 admin 删除项目（级联+清磁盘文件+审计日志） | server\src\routes\projects.js（DELETE /:id）、Admin.vue |
 | 仅 admin 删除员工（有业务数据拒删建议禁用） | server\src\routes\admin.js（DELETE /users/:id）、Admin.vue |
-| 契约自测 141 断言 + 集成冒烟 40 断言 | server\scripts\test-api.js、test-integration.js |
+| 老图片自动压缩（超 2 个月任务，每日任务，幂等） | server\src\imageCompress.js、models Attachment.compressed |
+| 契约自测 152 断言 + 集成冒烟 40 断言 | server\scripts\test-api.js、test-integration.js |
 
 ## 5. 待办与下一步
 
@@ -92,15 +96,17 @@ WorkBUG\
 
 ## 6. 已知坑点与注意事项
 
+- **Windows bat 必须 GBK + CRLF**：LF 换行会让 cmd 行边界解析全乱（"xxx 不是内部或外部命令"连环报错）；经 bash 字符串生成 bat 时 `\b` 等转义会把路径写坏（`8.4\bin`→退格符）。正确做法：Python 写内容 → `replace('\n','\r\n')` → `.encode('gbk')` 直接写文件，并自检裸 LF=0、退格符=0。
 - **MySQL 本机无 Windows 服务**：`scripts\start-mysql.bat` 拉起的 mysqld 是后台进程，可能被手动关窗杀掉；API 报 ECONNREFUSED 3306 先检查 mysqld 是否在跑。异常关闭后残留 undo_001/undo_002 会阻止下次启动，start-mysql.bat 已内置自动清理（仅在 3306 无监听时删）。
-- **sequelize.sync() 不带 alter**：不会改已有表结构。改 ENUM/表结构必须手动执行 SQL（如 v5 的"需求改提案"迁移 bat）。
+- **sequelize.sync() 不带 alter**：不会改已有表结构。改 ENUM/加列必须手动执行 SQL（配套迁移 bat：v5 类型改名、v6 attachments.compressed）。
 - **ENUM 改名安全顺序**：扩枚举（新旧值共存）→ UPDATE 数据 → 收枚举。直接 UPDATE 新值会因旧枚举不含它而失败。
 - **主库 bugtracker 有用户数据，不要 DROP/清空**；测试一律用 bugtracker_test（test-api.js 自动重建）。
 - **admin 密码可能被用户改过**；重置 SQL 见部署指南（当前本机为 admin123）。
 - **Git Bash 调接口防中文乱码**：请求体写文件后用 `curl.exe --data-binary @file`；curl -d 直接带中文会变乱码导致 400。
+- **bat 里 mysql -p 交互读密码不从 stdin**：自动化测试 bat 时用临时副本把 `-p` 换成 `-p密码` 并删 pause，别用管道喂。
 - **云端重启服务**：nssm restart 后若显示 SERVICE_PAUSED，先 `sc.exe continue BugTrackerApp` 或 `taskkill /F /IM node.exe` 再启动；正常应为 SERVICE_RUNNING。
 - **改代码后**：后端改动重启 API 服务生效；前端改动必须 `npm run build` 重新构建 dist。
-- **升级包**：`scripts\make-upgrade-zip.py` 每轮改 OUT 文件名、FILES 清单（只列本轮改动）、README 后运行；client/dist 与升级说明.txt 自动携带。
+- **升级包**：`scripts\make-upgrade-zip.py` 每轮改 OUT 文件名、FILES 清单（只列本轮改动）、README 后运行；client/dist 与升级说明.txt 自动携带；v6 起还需携带 jimp 依赖树（node_modules 80 个包，纯 JS 无原生模块，云端免 npm install）。
 - **AI.md 维护**：本文件只在用户明确表示要关闭对话或要求更新时才重写，不必每轮改动都更新。
 
 ## 7. 常用命令速查
@@ -120,4 +126,4 @@ python scripts\make-upgrade-zip.py
 
 ---
 
-文档末尾时间锚点（仅供判断时效，读取时可忽略）：2026-07-21 重写；彼时契约 141/141、集成 40/40 全绿，升级包版本 v5。
+文档末尾时间锚点（仅供判断时效，读取时可忽略）：2026-07-22 重写；彼时契约 152/152、集成 40/40 全绿，升级包版本 v6。

@@ -40,6 +40,11 @@
 22. 问题类型枚举"需求"更名为"提案"（存量数据由迁移脚本一次性改名）。
 23. 提交问题的图片框支持剪贴板粘贴：点击图片框获得焦点后 Ctrl+V，截图/复制的图片自动加入图片列表（与拖拽、按钮上传同一列表，可排序）。
 
+**确认记录（2026-07-22，口径修订 + 权限收紧 + 新增功能）**：
+24. "分配给我"口径修订（废止第 15 条中"含已解决/已关闭"的部分）：分配给我 = 指派给我的**未完结**任务（status ∈ 未解决/待审核）；任务已解决/已关闭后自动从该列表移出，不再永久残留。
+25. 任务操作权限收紧：转交/指派仅**当前处理人**或**提交人**（或管理员）可操作，其余项目成员无权操作（按钮隐藏，接口 403）。
+26. 老图片自动压缩：任务创建超过 2 个月后，其图片附件由服务端自动压缩至约一半体积（每日执行，幂等），节省存储空间。
+
 ---
 
 ## 1. 项目概述
@@ -177,7 +182,7 @@
 - `issues`：id, project_id, seq(项目内编号), title, type(缺陷/任务/提案), description, status, severity, work_status, reporter_id, assignee_id, plan_date, due_date, created_at, updated_at, updated_by
 - `issue_comments`：id, issue_id, user_id, content, created_at
 - `issue_logs`：id, issue_id, user_id, action, detail, created_at
-- `attachments`：id, issue_id, filename, stored_name, size, mime, uploaded_by, created_at
+- `attachments`：id, issue_id, filename, stored_name, size, mime, uploaded_by, compressed(老图片压缩标记), created_at
 - `settings`：key, value（如 max_attachment_size_mb）
 
 ## 6. 页面清单

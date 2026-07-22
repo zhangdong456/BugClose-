@@ -12,6 +12,7 @@ const adminRoutes = require('./routes/admin');
 const projectRoutes = require('./routes/projects');
 const issueRoutes = require('./routes/issues');
 const settingsRoutes = require('./routes/settings');
+const { scheduleImageCompression } = require('./imageCompress');
 
 async function main() {
   // 1. 连接 MySQL
@@ -69,6 +70,9 @@ async function main() {
   app.listen(config.port, config.host, () => {
     console.log(`[server] BugTracker API 已启动: http://${config.host}:${config.port}`);
   });
+
+  // 5. 老图片自动压缩：超 2 个月任务的图片压缩约一半体积（启动 30s 后首跑，之后每 24h）
+  scheduleImageCompression();
 }
 
 main().catch((e) => {

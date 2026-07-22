@@ -94,7 +94,7 @@
 
 ### GET /api/projects/:id/issues
 Query：`status, severity, workStatus, type, assigneeId, reporterId, keyword, view, page=1, pageSize=20`
-- `view`: `all`(默认) | `todo`(我的待办：分配给我 或 我提交但未指派处理人，且 status∈未解决,待审核) | `assigned`(分配给我：历史上指派给我的全部任务，含所有状态) | `reported`(我提交的)
+- `view`: `all`(默认) | `todo`(我的待办：分配给我 或 我提交但未指派处理人，且 status∈未解决,待审核) | `assigned`(分配给我：指派给我的未完结任务，status∈未解决,待审核；已解决/已关闭自动移出，2026-07-22 修订) | `reported`(我提交的)
 - 仅 admin 或项目成员。
 响应：`{ total, page, pageSize, list: [issue...] }`
 issue 形状：
@@ -150,7 +150,8 @@ issue 形状：
 响应：`{ issue }`，日志「审核通过」/「审核打回」。
 
 ### POST /api/issues/:id/assign
-- 项目成员均可调用；`{ assigneeId }` 必须是本项目成员。
+- 仅**当前处理人**或**提交人**（或 admin）可调用（2026-07-22 收紧，此前项目成员均可）；其余成员返回 403「只有当前处理人或提交人可以转交/指派该问题」。
+- `{ assigneeId }` 必须是本项目成员。
 - 若处理人发生变化：assignee 更新且 workStatus→未开始（转交语义）；status 不变。
 响应：`{ issue }`，日志「指派给 X」/「转交给 X」。
 
@@ -176,6 +177,13 @@ issue 形状：
 
 ### DELETE /api/attachments/:id
 - 上传者或 admin。响应 `{ message: "ok" }`。
+
+### 老图片自动压缩（服务端定时任务，2026-07-22 新增）
+- 非接口，无前端入口：服务启动 30 秒后首跑，之后每 24 小时自动执行一次。
+- 规则：所属问题创建时间**超过 2 个月**的图片附件（image/*），压缩至约一半体积——超过 1600px 宽先等比缩小，JPEG 质量 50；无透明通道的 PNG/BMP 转 JPEG（storedName 扩展名随之改 .jpg）；带透明通道的 PNG 保持 PNG（缩放 + 最高压缩级别）；<100KB、gif/webp 等格式跳过。
+- 幂等：`attachments.compressed` 标记（0→1），压缩或跳过后不再重复处理；库中 `size`/`mime`/`storedName` 同步更新，下载与预览不受影响。
+- 结果输出到后端日志（server.log）：`[图片压缩] 扫描 N，压缩 N，跳过 N，失败 N，节省 X MB`。
+- 数据库前置：`attachments` 表需有 `compressed` 列（云端执行 scripts\云服务器\迁移-v6附件压缩标记字段.bat 一次）。
 
 ## 系统配置
 

@@ -66,8 +66,9 @@ router.get('/projects/:id/issues', async (req, res) => {
       { reporterId: req.user.id, assigneeId: null },
     ];
   } else if (view === 'assigned') {
-    // 分配给我 = 历史上指派给我的全部任务（含已解决/已关闭）
+    // 分配给我 = 指派给我的未完结任务（2026-07-22 修订：已解决/已关闭自动移出，不再永久残留）
     where.assigneeId = req.user.id;
+    where.status = { [Op.in]: ['未解决', '待审核'] };
   } else if (view === 'reported') {
     where.reporterId = req.user.id;
   }
@@ -312,11 +313,14 @@ router.post('/issues/:id/review', async (req, res) => {
   res.json({ issue: toIssueJson(full) });
 });
 
-// POST /api/issues/:id/assign（项目成员；处理人变化时 workStatus→未开始）
+// POST /api/issues/:id/assign（仅当前处理人或提交人或 admin，2026-07-22 收紧；处理人变化时 workStatus→未开始）
 router.post('/issues/:id/assign', async (req, res) => {
   const issue = await loadIssue(req.params.id);
   if (!issue) return res.status(404).json({ message: '问题不存在' });
   if (!(await checkIssueAccess(req, res, issue))) return;
+  if (req.user.role !== 'admin' && issue.assigneeId !== req.user.id && issue.reporterId !== req.user.id) {
+    return res.status(403).json({ message: '只有当前处理人或提交人可以转交/指派该问题' });
+  }
   const { assigneeId } = req.body || {};
   const target = await User.findByPk(assigneeId);
   if (!target) return res.status(404).json({ message: '用户不存在' });

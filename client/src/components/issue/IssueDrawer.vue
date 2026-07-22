@@ -297,7 +297,8 @@ const isReporter = computed(() => issue.value && issue.value.reporterId === me.v
 const isAssignee = computed(() => issue.value && issue.value.assigneeId && issue.value.assigneeId === me.value?.id)
 const isMember = computed(() => props.members.some((m) => m.id === me.value?.id))
 
-const canAssign = computed(() => isMember.value || isAdmin.value)
+// 2026-07-22 收紧：转交/指派仅当前处理人或提交人（或 admin）可操作
+const canAssign = computed(() => issue.value && (isAssignee.value || isReporter.value || isAdmin.value))
 const canStart = computed(
   () => issue.value && (isAssignee.value || isAdmin.value) &&
     issue.value.workStatus === '未开始' && issue.value.status === '未解决'

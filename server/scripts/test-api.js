@@ -217,6 +217,13 @@ async function main() {
   ok('重复开始工作返回 400', r.status === 400);
   r = await api('POST', `/api/issues/${issue1.id}/assign`, { token: tokB, body: { assigneeId: userC.id } });
   ok('转交给非成员返回 400', r.status === 400);
+  // 2026-07-22 权限收紧：转交/指派仅当前处理人或提交人（或 admin）
+  r = await api('POST', `/api/projects/${proj.id}/members`, { token: admin, body: { userId: userC.id } });
+  ok('临时把 C 加为项目成员', r.status === 200);
+  r = await api('POST', `/api/issues/${issue1.id}/assign`, { token: tokC, body: { assigneeId: userB.id } });
+  ok('项目成员但非处理人/提交人转交返回 403', r.status === 403 && (r.json.message || '').includes('当前处理人或提交人'), JSON.stringify(r.json));
+  r = await api('DELETE', `/api/projects/${proj.id}/members/${userC.id}`, { token: admin });
+  ok('移除临时成员 C', r.status === 200);
   r = await api('POST', `/api/issues/${issue1.id}/assign`, { token: tokB, body: { assigneeId: userA.id } });
   ok('B 转交 A → workStatus 回到未开始', r.status === 200 && r.json.issue.assigneeId === userA.id && r.json.issue.workStatus === '未开始');
   r = await api('POST', `/api/issues/${issue1.id}/start`, { token: tokA });
@@ -390,7 +397,7 @@ async function main() {
   r = await api('GET', `/api/projects/${proj3.id}`, { token: tokA });
   ok('已解决后角标 A=1（未指派的 j4 仍计入待办）', r.json.project.assignedToMeCount === 1);
   r = await api('GET', `/api/projects/${proj3.id}/issues?view=assigned`, { token: tokA });
-  ok('视图 assigned 含全部状态（A 视角=j1已解决+j3已关闭）', r.status === 200 && r.json.total === 2 && r.json.list.every((i) => i.assigneeId === userA.id));
+  ok('视图 assigned 剔除已完结（A 视角：j1已解决+j3已关闭 → 0）', r.status === 200 && r.json.total === 0, String(r.json && r.json.total));
   r = await api('GET', `/api/projects/${proj3.id}/issues?view=assigned`, { token: tokB });
   ok('视图 assigned（B 视角=角标问题2）', r.status === 200 && r.json.total === 1 && r.json.list[0].title === '角标问题2');
   r = await api('GET', `/api/projects/${proj3.id}/issues?view=todo`, { token: tokA });
@@ -449,6 +456,61 @@ async function main() {
   ok('删除后项目概况返回 404', r.status === 404);
   r = await api('GET', `/api/issues/${j5.id}`, { token: admin });
   ok('级联删除后项目内问题返回 404', r.status === 404);
+
+  // ---------- 老图片自动压缩（2026-07-22 新增） ----------
+  console.log('[图片压缩]');
+  // 本进程直连测试库造数据（require 前指向 bugtracker_test，绝不碰主库）
+  process.env.DB_NAME = TEST_DB;
+  const { sequelize: tseq, Issue: TIssue, Attachment: TAttachment } = require('../src/models');
+  const Jimp = require('jimp');
+  const path2 = require('path');
+  const fs2 = require('fs');
+  const { uploadsDir } = require('../src/upload');
+  const { compressOldImages } = require('../src/imageCompress');
+
+  // 造一张 2000x1200 噪点 JPEG（>100KB，超龄后才应被压）
+  const noise = await Jimp.create(2000, 1200, 0xffffffff);
+  noise.scan(0, 0, 2000, 1200, function (x, y, idx) {
+    this.bitmap.data[idx] = Math.floor(Math.random() * 256);
+    this.bitmap.data[idx + 1] = Math.floor(Math.random() * 256);
+    this.bitmap.data[idx + 2] = Math.floor(Math.random() * 256);
+  });
+  const noisyBuf = await noise.quality(92).getBufferAsync(Jimp.MIME_JPEG);
+  ok('生成测试大图 >100KB', noisyBuf.length > 100 * 1024, String(noisyBuf.length));
+
+  // 自建测试问题（彻底删除段已把存量问题删除，不依赖它们）
+  r = await api('POST', `/api/projects/${proj.id}/issues`, { token: tokA, body: { title: '图片压缩验证', type: '任务', severity: '普通' } });
+  const cIssue = r.json.issue;
+  ok('创建图片压缩验证问题', r.status === 200 && !!cIssue);
+
+  // 走真实上传接口入库：1 张大图 + 1 张小图
+  r = await api('POST', `/api/issues/${cIssue.id}/attachments`, { token: tokA, form: fileForm('files', [
+    { buf: noisyBuf, type: 'image/jpeg', name: 'big.jpg' },
+    { buf: PNG_BUF, type: 'image/png', name: 'tiny.png' },
+  ]) });
+  ok('上传大图+小图附件', r.status === 200 && Array.isArray(r.json.attachments), JSON.stringify(r.json).slice(0, 160));
+  const bigAtt = r.json.attachments.find((a) => a.filename === 'big.jpg');
+  const tinyAtt = r.json.attachments.find((a) => a.filename === 'tiny.png');
+  const beforeSize = bigAtt.size;
+
+  // 新问题（未超龄）：图片不应被压
+  let res0 = await compressOldImages({ logger: () => {} });
+  let cur = await TAttachment.findByPk(bigAtt.id);
+  ok('未超 2 个月任务的图片不压缩', res0.compressed === 0 && cur.size === beforeSize, `${beforeSize}→${cur.size}`);
+
+  // 把问题创建时间改到 3 个月前 → 超龄
+  const past = new Date();
+  past.setMonth(past.getMonth() - 3);
+  await TIssue.update({ createdAt: past }, { where: { id: cIssue.id } });
+  res0 = await compressOldImages({ logger: () => {} });
+  cur = await TAttachment.findByPk(bigAtt.id);
+  const curTiny = await TAttachment.findByPk(tinyAtt.id);
+  ok('超龄大图被压缩且体积至少减 40%', res0.compressed === 1 && cur.compressed === true && cur.size < beforeSize * 0.6, `${beforeSize}→${cur.size} (compressed=${res0.compressed})`);
+  ok('磁盘文件同步变小且与库记录一致', fs2.statSync(path2.join(uploadsDir, cur.storedName)).size === cur.size);
+  ok('小于 100KB 的旧附件跳过不压（体积不变）', res0.skipped >= 1 && curTiny.size === tinyAtt.size);
+  const res1 = await compressOldImages({ logger: () => {} });
+  ok('幂等：第二次扫描无可压图片', res1.compressed === 0 && res1.scanned === 0, JSON.stringify(res1));
+  await tseq.close();
   } finally {
     if (child) require('./_test-env').stopServer(child);
   }
