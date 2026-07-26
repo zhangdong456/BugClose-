@@ -74,6 +74,8 @@ export const uploadAttachments = (issueId, files) => {
   })
 }
 export const deleteAttachment = (id) => http.delete(`/attachments/${id}`)
+export const updateAttachmentOrder = (issueId, ids) =>
+  http.put(`/issues/${issueId}/attachments/order`, { ids })
 
 // 系统配置
 export const getSettings = () => http.get('/settings')

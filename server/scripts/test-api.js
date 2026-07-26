@@ -271,6 +271,21 @@ async function main() {
   const needLogs = ['创建问题', '上传附件:上传附件 2 个', '开始工作', '转交:转交给 张三', '完成，提交审核', '自动转交', '审核打回', '审核通过', '关闭问题', '评论'];
   ok('日志完整记录全部操作', needLogs.every((n) => actions.some((a) => a.startsWith(n))), JSON.stringify(actions));
 
+  // ---------- 附件排序（2026-07-26 新增） ----------
+  console.log('[附件排序]');
+  r = await api('GET', `/api/issues/${issue1.id}`, { token: tokA });
+  ok('新上传附件按 max(sort)+1 递增（1,2）', r.status === 200 && r.json.attachments.length === 2 && r.json.attachments[0].sort === 1 && r.json.attachments[1].sort === 2, JSON.stringify((r.json.attachments || []).map((a) => a.sort)));
+  r = await api('PUT', `/api/issues/${issue1.id}/attachments/order`, { token: tokA, body: { ids: [attTxt.id, attPng.id] } });
+  ok('提交人调整附件顺序成功', r.status === 200 && r.json.message === 'ok', JSON.stringify(r.json));
+  r = await api('GET', `/api/issues/${issue1.id}`, { token: tokA });
+  ok('详情按 sort 顺序返回（txt 在前）', r.status === 200 && r.json.attachments[0].id === attTxt.id && r.json.attachments[1].id === attPng.id, JSON.stringify((r.json.attachments || []).map((a) => a.id)));
+  r = await api('PUT', `/api/issues/${issue1.id}/attachments/order`, { token: tokC, body: { ids: [attPng.id] } });
+  ok('无关人员调整顺序返回 403', r.status === 403);
+  r = await api('PUT', `/api/issues/${issue1.id}/attachments/order`, { token: tokA, body: { ids: [attPng.id, 999999] } });
+  ok('含不属于该问题的附件返回 400', r.status === 400);
+  r = await api('POST', `/api/issues/${issue1.id}/attachments`, { token: tokA, form: fileForm('files', [{ buf: PNG_BUF, type: 'image/png', name: '追加.png' }]) });
+  ok('重排后再上传仍递增（sort=3）', r.status === 200 && r.json.attachments[0].sort === 3, JSON.stringify(r.json));
+
   // ---------- 列表筛选 / 视图 ----------
   console.log('[列表·筛选]');
   r = await api('GET', `/api/projects/${proj.id}/issues?view=reported`, { token: tokA });
@@ -281,13 +296,48 @@ async function main() {
   ok('视图 todo 含我提交但未指派的（A=5）', r.status === 200 && r.json.total === 5 && r.json.list.every((i) => i.assigneeId === userA.id || (i.reporterId === userA.id && i.assigneeId === null)), String(r.json.total));
   r = await api('GET', `/api/projects/${proj.id}/issues?view=todo`, { token: tokB });
   ok('视图 todo（B 无待办=0）', r.status === 200 && r.json.total === 0);
+  // 视图 assigned 新口径（2026-07-26）：当前处理人是我（任何状态）+ 我完成过的历史任务
+  // proj 中 B 完成过 issue1（已关闭且处理人已转回 A），新口径下仍应出现在 B 的「分配给我」
   r = await api('GET', `/api/projects/${proj.id}/issues?view=assigned`, { token: tokB });
-  ok('视图 assigned（分配给我）', r.status === 200 && r.json.list.every((i) => i.assigneeId === userB.id));
+  ok('视图 assigned 含我完成过的历史任务（B→issue1，虽处理人已非 B）', r.status === 200 && r.json.total === 1 && r.json.list[0].id === issue1.id, JSON.stringify((r.json.list || []).map((i) => i.id)));
+  r = await api('GET', `/api/projects/${proj.id}/issues?view=assigned`, { token: tokA });
+  ok('视图 assigned 含当前指派给我的（A→issue1 已关闭仍显示）', r.status === 200 && r.json.list.some((i) => i.id === issue1.id));
+  // 视图 active（2026-07-26 新增）：项目内所有 未解决/待审核，不限人
+  r = await api('GET', `/api/projects/${proj.id}/issues?view=active`, { token: tokA });
+  ok('视图 active=项目内未解决/待审核（issue1 已关闭不计 → 5）', r.status === 200 && r.json.total === 5 && r.json.list.every((i) => i.status === '未解决' || i.status === '待审核'), String(r.json && r.json.total));
+  r = await api('GET', `/api/projects/${proj.id}`, { token: tokB });
+  ok('项目详情含 activeIssueCount=5（活动问题角标）', r.status === 200 && r.json.project.activeIssueCount === 5, String(r.json.project && r.json.project.activeIssueCount));
   r = await api('GET', `/api/projects/${proj.id}/issues?status=已关闭`, { token: tokA });
   ok('按状态筛选', r.status === 200 && r.json.list.every((i) => i.status === '已关闭') && r.json.total === 1);
   r = await api('GET', `/api/projects/${proj.id}/issues?keyword=并发&page=1&pageSize=2`, { token: tokA });
   ok('关键字+分页', r.status === 200 && r.json.total === 4 && r.json.list.length === 2 && r.json.pageSize === 2);
   ok('列表项含 attachmentCount', r.json.list[0].attachmentCount !== undefined);
+  // 关键字搜索扩展（2026-07-26 修复）：编号 + 描述内容 也可命中
+  r = await api('GET', `/api/projects/${proj.id}/issues?keyword=2`, { token: tokA });
+  ok('关键字按编号搜索（keyword=2 → seq=2）', r.status === 200 && r.json.list.some((i) => i.seq === 2), JSON.stringify((r.json.list || []).map((i) => i.seq)));
+  r = await api('GET', `/api/projects/${proj.id}/issues?keyword=高峰期`, { token: tokA });
+  ok('关键字按描述内容搜索（仅 issue1 描述含「高峰期」）', r.status === 200 && r.json.total === 1 && r.json.list[0].id === issue1.id, String(r.json && r.json.total));
+  // 列排序（2026-07-26 新增）
+  r = await api('GET', `/api/projects/${proj.id}/issues?sortBy=seq&sortOrder=asc`, { token: tokA });
+  ok('排序：编号升序首条 seq=1', r.status === 200 && r.json.list[0].seq === 1);
+  r = await api('GET', `/api/projects/${proj.id}/issues?sortBy=severity&sortOrder=desc`, { token: tokA });
+  ok('排序：严重程度降序首条=严重', r.status === 200 && r.json.list[0].severity === '严重');
+  r = await api('GET', `/api/projects/${proj.id}/issues?sortBy=severity&sortOrder=asc`, { token: tokA });
+  ok('排序：严重程度升序首条=普通', r.status === 200 && r.json.list[0].severity === '普通');
+  r = await api('GET', `/api/projects/${proj.id}/issues?sortBy=type&sortOrder=asc`, { token: tokA });
+  ok('排序：类型升序首条=缺陷', r.status === 200 && r.json.list[0].type === '缺陷');
+  r = await api('GET', `/api/projects/${proj.id}/issues?sortBy=status&sortOrder=desc`, { token: tokA });
+  ok('排序：状态降序首条=已关闭', r.status === 200 && r.json.list[0].status === '已关闭');
+  r = await api('GET', `/api/projects/${proj.id}/issues?sortBy=workStatus&sortOrder=asc`, { token: tokA });
+  ok('排序：工作状态升序不报错（均为未开始，兜底 seq 升序首条=1）', r.status === 200 && r.json.list[0].seq === 1, String(r.status));
+  r = await api('GET', `/api/projects/${proj.id}/issues?sortBy=workStatus&sortOrder=desc`, { token: tokA });
+  ok('排序：工作状态降序不报错（兜底 seq 降序首条=6）', r.status === 200 && r.json.list[0].seq === 6, String(r.status));
+  r = await api('GET', `/api/projects/${proj.id}/issues?sortBy=updatedAt&sortOrder=asc`, { token: tokA });
+  ok('排序：修改时间升序不报错', r.status === 200 && r.json.list.length > 0, String(r.status));
+  r = await api('GET', `/api/projects/${proj.id}/issues?sortBy=createdAt&sortOrder=asc`, { token: tokA });
+  ok('排序：创建时间升序首条 seq=1', r.status === 200 && r.json.list[0].seq === 1);
+  r = await api('GET', `/api/projects/${proj.id}/issues?sortBy=hack&sortOrder=asc`, { token: tokA });
+  ok('非法 sortBy 回退默认排序（seq 倒序）', r.status === 200 && r.json.list[0].seq === 6);
 
   // ---------- 项目概况 ----------
   console.log('[项目概况]');
@@ -303,6 +353,10 @@ async function main() {
 
   // ---------- 系统配置 ----------
   console.log('[系统配置]');
+  // 免登录公开配置（2026-07-26 新增）：APP_NAME / SHOW_PLAN_DUE_DATES 来自 .env，重启生效
+  r = await api('GET', '/api/public/config');
+  ok('公开配置免登录可访问', r.status === 200 && typeof r.json.appName === 'string' && r.json.appName.length > 0 && typeof r.json.showPlanDueDates === 'boolean' && typeof r.json.showUpdatedTime === 'boolean', JSON.stringify(r.json));
+  ok('公开配置默认值 BugClose + 显示日期 + 显示修改时间', r.json.appName === 'BugClose' && r.json.showPlanDueDates === true && r.json.showUpdatedTime === true);
   r = await api('GET', '/api/settings', { token: tokC });
   ok('任何登录用户可读配置（默认 10MB）', r.status === 200 && r.json.maxAttachmentSizeMb === 10);
   r = await api('PUT', '/api/settings', { token: tokA, body: { maxAttachmentSizeMb: 1 } });
@@ -396,8 +450,10 @@ async function main() {
   ok('j1 审核通过 → 已解决且 workStatus 不为进行中', r.status === 200 && r.json.issue.status === '已解决' && r.json.issue.workStatus === '未开始');
   r = await api('GET', `/api/projects/${proj3.id}`, { token: tokA });
   ok('已解决后角标 A=1（未指派的 j4 仍计入待办）', r.json.project.assignedToMeCount === 1);
+  // 视图 assigned 新口径（2026-07-26）：已解决/已关闭但「当前指派给我」或「我完成过的」仍显示
+  // A 视角：j1（已解决，处理人=A 且 A 完成过）+ j3（已关闭，处理人=A）→ 2
   r = await api('GET', `/api/projects/${proj3.id}/issues?view=assigned`, { token: tokA });
-  ok('视图 assigned 剔除已完结（A 视角：j1已解决+j3已关闭 → 0）', r.status === 200 && r.json.total === 0, String(r.json && r.json.total));
+  ok('视图 assigned 含已完结的经手任务（A 视角=j1+j3 → 2）', r.status === 200 && r.json.total === 2 && r.json.list.every((i) => [j1.id, j3.id].includes(i.id)), String(r.json && r.json.total));
   r = await api('GET', `/api/projects/${proj3.id}/issues?view=assigned`, { token: tokB });
   ok('视图 assigned（B 视角=角标问题2）', r.status === 200 && r.json.total === 1 && r.json.list[0].title === '角标问题2');
   r = await api('GET', `/api/projects/${proj3.id}/issues?view=todo`, { token: tokA });

@@ -8,6 +8,7 @@ const { ensureSeed } = require('./seed');
 const { uploadsDir } = require('./upload');
 
 const authRoutes = require('./routes/auth');
+const publicRoutes = require('./routes/public');
 const adminRoutes = require('./routes/admin');
 const projectRoutes = require('./routes/projects');
 const issueRoutes = require('./routes/issues');
@@ -33,6 +34,7 @@ async function main() {
 
   // API 路由
   app.use('/api/auth', authRoutes);
+  app.use('/api/public', publicRoutes); // 免登录：appName / showPlanDueDates
   app.use('/api/admin', adminRoutes);
   app.use('/api/projects', projectRoutes);
   app.use('/api', issueRoutes); // 内含 /projects/:id/issues、/issues/:id、/attachments/:id

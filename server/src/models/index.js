@@ -85,6 +85,8 @@ const Attachment = sequelize.define('Attachment', {
   uploadedBy: { type: DataTypes.INTEGER, allowNull: false },
   // 老图片自动压缩标记（2026-07-22）：超 2 个月任务的图片压缩后置 1，避免重复压缩
   compressed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  // 图片排序（2026-07-26）：编辑问题时拖拽排序持久化；新上传取 max(sort)+1 追加在尾；0 为历史数据
+  sort: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
 }, { tableName: 'attachments', updatedAt: false });
 
 const Setting = sequelize.define('Setting', {
@@ -154,6 +156,7 @@ function toAttachmentJson(att) {
     size: j.size,
     mime: j.mime,
     url: `/uploads/${j.storedName}`,
+    sort: j.sort,
     uploadedByName: j.uploader ? j.uploader.displayName : (j.uploadedByName || null),
     createdAt: j.createdAt,
   };

@@ -37,9 +37,9 @@
         </el-select>
         <el-input
           v-model="filters.keyword"
-          placeholder="搜索标题 / 编号"
+          placeholder="搜索标题 / 编号 / 内容"
           clearable
-          style="width: 180px"
+          style="width: 200px"
           @keyup.enter="reload"
           @clear="reload"
         >
@@ -53,14 +53,14 @@
 
     <!-- 表格 -->
     <div class="bc-card table-card" v-loading="loading">
-      <el-table :data="rows" stripe @row-click="openDetail" row-class-name="issue-row">
-        <el-table-column label="编号" width="80">
+      <el-table :data="rows" stripe @row-click="openDetail" row-class-name="issue-row" @sort-change="onSortChange">
+        <el-table-column label="编号" width="80" prop="seq" sortable="custom">
           <template #default="{ row }"><span class="seq">#{{ row.seq }}</span></template>
         </el-table-column>
-        <el-table-column label="类型" width="80">
+        <el-table-column label="类型" width="90" prop="type" sortable="custom">
           <template #default="{ row }"><TypeTag :value="row.type" /></template>
         </el-table-column>
-        <el-table-column label="标题" min-width="260" show-overflow-tooltip>
+        <el-table-column label="标题" min-width="240" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="row-title">{{ row.title }}</span>
             <el-tooltip v-if="row.attachmentCount" content="含附件">
@@ -68,29 +68,32 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="90" prop="status" sortable="custom">
           <template #default="{ row }"><StatusTag :value="row.status" /></template>
         </el-table-column>
-        <el-table-column label="严重程度" width="90">
+        <el-table-column label="严重程度" width="100" prop="severity" sortable="custom">
           <template #default="{ row }"><SeverityTag :value="row.severity" /></template>
         </el-table-column>
-        <el-table-column label="工作状态" width="90">
+        <el-table-column label="工作状态" width="100" prop="workStatus" sortable="custom">
           <template #default="{ row }"><WorkStatusTag :value="row.workStatus" /></template>
         </el-table-column>
         <el-table-column label="处理人" width="90">
           <template #default="{ row }">{{ row.assigneeName || '未指派' }}</template>
         </el-table-column>
-        <el-table-column label="计划日期" width="100">
+        <el-table-column v-if="appConfig.showPlanDueDates" label="计划日期" width="100">
           <template #default="{ row }">{{ formatDate(row.planDate) || '—' }}</template>
         </el-table-column>
-        <el-table-column label="截止日期" width="100">
+        <el-table-column v-if="appConfig.showPlanDueDates" label="截止日期" width="100">
           <template #default="{ row }">{{ formatDate(row.dueDate) || '—' }}</template>
         </el-table-column>
         <el-table-column label="修改人" width="90">
           <template #default="{ row }">{{ row.updatedByName || '—' }}</template>
         </el-table-column>
-        <el-table-column label="修改时间" width="150">
+        <el-table-column v-if="appConfig.showUpdatedTime" label="修改时间" width="150" prop="updatedAt" sortable="custom">
           <template #default="{ row }">{{ formatDateTime(row.updatedAt) }}</template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="150" prop="createdAt" sortable="custom">
+          <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
         <template #empty>
           <el-empty description="暂无问题" :image-size="90" />
@@ -138,6 +141,7 @@ import TypeTag from '../TypeTag.vue'
 import CreateIssueDialog from './CreateIssueDialog.vue'
 import IssueDrawer from './IssueDrawer.vue'
 import { listIssues, getSettings } from '../../api'
+import { appConfig } from '../../utils/appConfig'
 import {
   STATUS_TYPES, SEVERITY_TYPES, WORK_STATUS_TYPES, ISSUE_TYPES,
   formatDate, formatDateTime
@@ -169,6 +173,9 @@ const filters = reactive({
   keyword: ''
 })
 
+// 列排序：prop 即后端 sortBy 白名单键，order 映射 asc/desc；取消排序回默认编号倒序
+const sort = reactive({ by: null, order: null })
+
 async function load() {
   loading.value = true
   try {
@@ -182,7 +189,9 @@ async function load() {
       workStatus: filters.workStatus || undefined,
       assigneeId: filters.assigneeId || undefined,
       reporterId: filters.reporterId || undefined,
-      keyword: filters.keyword.trim() || undefined
+      keyword: filters.keyword.trim() || undefined,
+      sortBy: sort.by || undefined,
+      sortOrder: sort.order || undefined
     })
     rows.value = data.list || []
     total.value = data.total || 0
@@ -194,6 +203,12 @@ async function load() {
 function reload() {
   page.value = 1
   load()
+}
+
+function onSortChange({ prop, order }) {
+  sort.by = order ? prop : null
+  sort.order = order === 'ascending' ? 'asc' : order === 'descending' ? 'desc' : null
+  reload()
 }
 
 function openDetail(row) {

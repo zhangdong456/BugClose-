@@ -15,6 +15,7 @@
 ```
 WorkBUG\
 ├── AI.md / PRD.md          # 本文件 / 需求文档（确认稿+确认记录，验收依据）
+├── README.md               # GitHub 开源介绍+部署文档（给玩家看，AI 工作不用读）
 ├── docs\
 │   ├── API.md                    # 前后端接口契约（唯一裁判，改接口必须同步）
 │   ├── 功能测试报告.md            # 每轮改动追加测试章节
@@ -29,12 +30,13 @@ WorkBUG\
 │       ├── 关闭重启服务器.bat                  # NSSM 重启 BugTrackerApp
 │       ├── 删除修复旧的脏数据.bat              # 交互式执行 workStatus 清理 SQL
 │       ├── 迁移-问题类型需求改提案.bat          # 问题类型 ENUM 一次性迁移（v5 用）
-│       └── 迁移-v6附件压缩标记字段.bat          # attachments 加 compressed 列（v6 用）
+│       ├── 迁移-v6附件压缩标记字段.bat          # attachments 加 compressed 列（v6 用）
+│       └── 迁移-v8附件排序字段.bat              # attachments 加 sort 列（v8 用）
 ├── server\
 │   ├── src\index.js       # 入口：连库→sync()（无 alter）→种子→监听→启动图片压缩每日调度
 │   ├── src\imageCompress.js # 老图片自动压缩（jimp）：超 2 个月任务的图片压约一半体积
 │   ├── src\models\        # 8 表：users/projects/project_members/issues/issue_comments/issue_logs/attachments/settings
-│   ├── src\routes\        # auth / admin / projects / issues / settings
+│   ├── src\routes\        # auth / public(免登录配置) / admin / projects / issues / settings
 │   ├── src\middleware\    # auth.js（JWT + adminOnly + projectMember）、log.js（writeLog）
 │   ├── src\upload.js      # multer 配置（附件大小每次查 settings 表）
 │   ├── scripts\test-api.js        # 契约自测：自管理模式，重建 bugtracker_test + 8090 独立实例，不动主库
@@ -47,6 +49,7 @@ WorkBUG\
 │   ├── src\api\index.js   # axios 封装，全部接口函数
 │   ├── src\stores\auth.js # Pinia 登录态（token 存 localStorage）
 │   ├── src\utils\format.js# 枚举常量 + 展示工具（ISSUE_TYPES 等）
+│   ├── src\utils\appConfig.js # 运行时外部配置（APP_NAME/日期开关，免登录拉取）
 │   └── dist\              # 构建产物（升级包整体携带）
 └── .mysql-data\           # 本机 MySQL 数据目录（勿删）
 ```
@@ -60,7 +63,10 @@ WorkBUG\
 - **状态流转**：提交→未解决；处理人点"完成"→待审核 **且自动转交给提交人**（写日志「自动转交」）；提交人审核通过→已解决 / 打回→未解决；提交人或 admin 关闭→已关闭
 - **workStatus 不变式**：status ∈ 待审核/已解决/已关闭 时 workStatus 绝不能为进行中——完成/审核通过/关闭三处流转强制回未开始，Issue 模型 beforeSave 兜底
 - **指派权限（2026-07-22 收紧）**：转交/指派仅当前处理人或提交人（或 admin）可操作，接口 403 + 前端按钮隐藏；被指派对象必须是本项目成员；成员由 admin 后台管理
-- **视图与角标口径**：`assignedToMeCount` = 我的待办 = status∈未解决/待审核 中（指派给我的 + 我提交但未指派处理人的）；view=todo 同口径；view=assigned = 指派给我的**未完结**任务（2026-07-22 修订：已解决/已关闭自动移出）；角标挂"我的待办"菜单与项目卡片，0 不显示；项目列表页/详情页每 30s 静默轮询（document.hidden 暂停）
+- **外部配置（2026-07-26 新增）**：`server/.env` 的 `APP_NAME`（平台名，默认 BugClose，渲染浏览器标题/页头 Logo/登录页品牌名）、`SHOW_PLAN_DUE_DATES`（计划/截止日期开关，默认 true；false/0/no/off 关闭后提交/编辑/列表/详情四处全部隐藏且不再提交这两字段，存量数据保留）、`SHOW_UPDATED_TIME`（修改时间开关，默认 true；关闭后列表「修改时间」列与详情「修改时间」行隐藏）。均经免登录 `GET /api/public/config` 下发，前端启动时 `utils/appConfig.js` 拉取；**改 .env 后重启服务生效**；模板见 `server/.env.example`
+- **附件排序（2026-07-26 新增）**：attachments.sort 列（默认 0；云端迁移 bat v8）；上传取 max(sort)+1 追加；详情按 sort ASC, id ASC 返回；`PUT /issues/:id/attachments/order`（提交人/处理人/admin）按 ids 数组重写 sort=1..N；编辑弹窗图片区为「已上传+新排队」混合列表，整体拖拽重排、旧图 popconfirm 即删，保存时先传新图再持久化顺序
+- **视图与角标口径**：`assignedToMeCount` = 我的待办 = status∈未解决/待审核 中（指派给我的 + 我提交但未指派处理人的）；view=todo 同口径；view=assigned = 分配给我（**2026-07-26 重定义**：当前处理人是我（任何状态）+ 历史上我点过「完成」的任务（issue_logs「完成，提交审核」判定），全部显示不按状态过滤）；view=active = 活动问题（本项目所有人的 未解决/待审核）；`activeIssueCount` = 活动问题总数，挂"活动问题"菜单**蓝色**角标；"我的待办"红色角标挂菜单与项目卡片，0 不显示；项目列表页/详情页每 30s 静默轮询（document.hidden 暂停）
+- **列表搜索与排序（2026-07-26）**：keyword = 标题/描述内容/编号 任一匹配（纯数字精确匹配 seq，修复此前仅匹配标题导致编号搜不到）；sortBy 白名单 seq/type/status/severity/workStatus/createdAt/updatedAt + sortOrder asc/desc，枚举列 FIELD() 业务序（缺陷→任务→提案、未解决→待审核→已解决→已关闭、普通→紧急→严重、未开始→进行中），同值按编号同向兜底，非法 sortBy 回退 seq 倒序
 - **权限**：admin 全能；员工只看参与项目；开始工作/完成=处理人（或 admin）；审核=提交人（或 admin）；彻底删除问题/项目/员工=仅 admin
 - **老图片压缩**：任务创建超 2 个月→图片附件自动压缩约一半（>1600px 缩放 + JPEG 质量 50；无透明 PNG/BMP 转 JPEG；<100KB 跳过）；attachments.compressed 幂等标记；启动 30s 首跑 + 每 24h
 - **无站内通知**（需求方砍掉）；无自助注册；员工账号由 admin 创建
@@ -77,7 +83,11 @@ WorkBUG\
 | 成员管理（加/删成员） | server\src\routes\projects.js、client\src\components\project\MembersPanel.vue |
 | 问题 CRUD + 三字段流转 + 指派/转交（仅处理人/提交人） | server\src\routes\issues.js、client\src\components\issue\* |
 | 问题类型：缺陷/任务/提案 | server\src\models\index.js、client\src\utils\format.js |
-| 我的待办/分配给我(仅未完结)/我提交的/全部 四视图 + 红色角标 + 30s 轮询 | server\src\routes\issues.js + projects.js、client\src\views\ProjectDetail.vue + Projects.vue |
+| 我的待办/分配给我(当前指派+我完成过的)/我提交的/全部/活动问题 五视图 + 红蓝角标 + 30s 轮询 | server\src\routes\issues.js + projects.js、client\src\views\ProjectDetail.vue + Projects.vue |
+| 平台名/日期开关外部配置（.env，重启生效，免登录接口下发） | server\src\config.js + routes\public.js、client\src\utils\appConfig.js + main.js |
+| 列表创建时间列 + 七列服务端排序 + 标题/编号/内容搜索 | server\src\routes\issues.js、client\src\components\issue\IssueListPanel.vue |
+| 编辑问题弹窗附件/图片（同提交问题交互；已上传图片可重排/删除，sort 持久化） | client\src\components\issue\IssueDrawer.vue、server\src\routes\issues.js（attachments/order） |
+| 开源 README + .env.example（GitHub 玩家向，AI 不读） | README.md、server\.env.example |
 | 评论 + 操作日志 | server\src\routes\issues.js、client\src\components\issue\IssueDrawer.vue |
 | 附件上传/下载/删除（大小可配） | server\src\upload.js + routes\issues.js、settings |
 | 提交问题图片框：按钮/拖拽/多图/自由排序/Ctrl+V 粘贴 | client\src\components\issue\CreateIssueDialog.vue |
@@ -88,7 +98,7 @@ WorkBUG\
 | 仅 admin 删除项目（级联+清磁盘文件+审计日志） | server\src\routes\projects.js（DELETE /:id）、Admin.vue |
 | 仅 admin 删除员工（有业务数据拒删建议禁用） | server\src\routes\admin.js（DELETE /users/:id）、Admin.vue |
 | 老图片自动压缩（超 2 个月任务，每日任务，幂等） | server\src\imageCompress.js、models Attachment.compressed |
-| 契约自测 152 断言 + 集成冒烟 40 断言 | server\scripts\test-api.js、test-integration.js |
+| 契约自测 175 断言 + 集成冒烟 40 断言 | server\scripts\test-api.js、test-integration.js |
 
 ## 5. 待办与下一步
 
@@ -98,7 +108,9 @@ WorkBUG\
 
 - **Windows bat 必须 GBK + CRLF**：LF 换行会让 cmd 行边界解析全乱（"xxx 不是内部或外部命令"连环报错）；经 bash 字符串生成 bat 时 `\b` 等转义会把路径写坏（`8.4\bin`→退格符）。正确做法：Python 写内容 → `replace('\n','\r\n')` → `.encode('gbk')` 直接写文件，并自检裸 LF=0、退格符=0。
 - **MySQL 本机无 Windows 服务**：`scripts\start-mysql.bat` 拉起的 mysqld 是后台进程，可能被手动关窗杀掉；API 报 ECONNREFUSED 3306 先检查 mysqld 是否在跑。异常关闭后残留 undo_001/undo_002 会阻止下次启动，start-mysql.bat 已内置自动清理（仅在 3306 无监听时删）。
-- **sequelize.sync() 不带 alter**：不会改已有表结构。改 ENUM/加列必须手动执行 SQL（配套迁移 bat：v5 类型改名、v6 attachments.compressed）。
+- **sequelize.sync() 不带 alter**：不会改已有表结构。改 ENUM/加列必须手动执行 SQL（配套迁移 bat：v5 类型改名、v6 attachments.compressed、v8 attachments.sort）。
+- **自定义排序字面量必须用物理列名**：`underscored: true` 下 workStatus→`work_status`。`FIELD(\`Issue\`.\`workStatus\`,...)` 会直接 500（Unknown column），写成属性名是踩过的坑；用 sequelize.col/属性名走映射的（createdAt 等）则没问题。枚举排序列务必每个都加契约断言。
+- **契约测试要钉死外部配置**：`server/.env` 被用户配了 APP_NAME 等后，测试子进程经 dotenv 也会读到。`_test-env.js` 已在 spawn env 中钉死 APP_NAME/SHOW_* 为默认值（process.env 优先于 dotenv），勿删。
 - **ENUM 改名安全顺序**：扩枚举（新旧值共存）→ UPDATE 数据 → 收枚举。直接 UPDATE 新值会因旧枚举不含它而失败。
 - **主库 bugtracker 有用户数据，不要 DROP/清空**；测试一律用 bugtracker_test（test-api.js 自动重建）。
 - **admin 密码可能被用户改过**；重置 SQL 见部署指南（当前本机为 admin123）。
@@ -126,4 +138,4 @@ python scripts\make-upgrade-zip.py
 
 ---
 
-文档末尾时间锚点（仅供判断时效，读取时可忽略）：2026-07-22 重写；彼时契约 152/152、集成 40/40 全绿，升级包版本 v6。
+文档末尾时间锚点（仅供判断时效，读取时可忽略）：2026-07-26 第二轮更新；彼时契约 175/175、集成 40/40 全绿，升级包版本 v8。

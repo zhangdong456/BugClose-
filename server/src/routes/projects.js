@@ -21,6 +21,7 @@ function projectJson(p) {
     memberCount: j.memberCount !== undefined ? Number(j.memberCount) : undefined,
     issueCount: j.issueCount !== undefined ? Number(j.issueCount) : undefined,
     assignedToMeCount: j.assignedToMeCount !== undefined ? Number(j.assignedToMeCount) : undefined,
+    activeIssueCount: j.activeIssueCount !== undefined ? Number(j.activeIssueCount) : undefined,
     createdAt: j.createdAt,
   };
 }
@@ -112,16 +113,18 @@ router.post('/', adminOnly, coverUpload, async (req, res) => {
 router.get('/:id', projectMember('id'), async (req, res) => {
   const project = await Project.findByPk(req.params.id);
   if (!project) return res.status(404).json({ message: '项目不存在' });
-  const [members, assignedToMeCount] = await Promise.all([
+  const [members, assignedToMeCount, activeIssueCount] = await Promise.all([
     ProjectMember.findAll({
       where: { projectId: project.id },
       include: [{ model: User, as: 'user' }],
       order: [['userId', 'ASC']],
     }),
     Issue.count({ where: { projectId: project.id, ...todoWhere(req.user.id) } }),
+    // 活动问题角标（2026-07-26）：本项目内所有人的 未解决/待审核 总数
+    Issue.count({ where: { projectId: project.id, status: { [Op.in]: ['未解决', '待审核'] } } }),
   ]);
   res.json({
-    project: { ...projectJson(project), assignedToMeCount },
+    project: { ...projectJson(project), assignedToMeCount, activeIssueCount },
     members: members.map((m) => toPublicUser(m.user)),
   });
 });

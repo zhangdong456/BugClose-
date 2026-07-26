@@ -1,7 +1,7 @@
 # API 契约（前后端共同遵守，冻结版）
 
 - Base URL：`/api`
-- 认证：除登录外所有接口带 `Authorization: Bearer <token>`（JWT）
+- 认证：除登录与 `/api/public/**` 外所有接口带 `Authorization: Bearer <token>`（JWT）
 - 错误格式统一：`{ "message": "中文错误描述" }`，HTTP 状态码 400/401/403/404/500
 - 所有枚举字段直接存中文值：
   - `status`: `未解决` / `待审核` / `已解决` / `已关闭`
@@ -11,6 +11,15 @@
   - `type`: `缺陷` / `任务` / `提案`（2026-07-21 由 `需求` 更名；数据库 ENUM 需执行 scripts\云服务器\迁移-问题类型需求改提案.bat 一次性迁移）
 - 用户对象统一形状：`{ id, username, displayName, role, status, mustChangePassword }`
   - `role`: `admin` | `staff`；`status`: `启用` | `禁用`
+
+## 公开配置（免登录，2026-07-26 新增）
+
+### GET /api/public/config
+- 免登录（登录页也要读）。值来自 `server/.env`，改后**重启服务**生效。
+响应：`{ appName: "BugClose", showPlanDueDates: true, showUpdatedTime: true }`
+- `appName`：平台名称，对应 `.env` 的 `APP_NAME`（默认 `BugClose`）。前端用它渲染浏览器标题、页头 Logo、登录页品牌名。
+- `showPlanDueDates`：计划日期/截止日期功能开关，对应 `.env` 的 `SHOW_PLAN_DUE_DATES`（默认 `true`；配 `false/0/no/off` 即关闭）。关闭时前端隐藏提交问题、编辑问题、任务列表、详情字段面板中的计划/截止日期，且提交/保存时不再传这两个字段（存量数据保留，接口行为不变）。
+- `showUpdatedTime`（2026-07-26 新增）：修改时间显示开关，对应 `.env` 的 `SHOW_UPDATED_TIME`（默认 `true`；配 `false/0/no/off` 即关闭）。关闭时前端隐藏任务列表「修改时间」列与详情字段面板「修改时间」行。
 
 ## 认证
 
@@ -69,8 +78,9 @@
 
 ### GET /api/projects/:id
 - 仅 admin 或项目成员可见。
-响应：`{ project: { id, name, cover, description, status, createdAt, assignedToMeCount }, members: [user...] }`
+响应：`{ project: { id, name, cover, description, status, createdAt, assignedToMeCount, activeIssueCount }, members: [user...] }`
 - `assignedToMeCount`：本项目内**当前用户的待办**数量（同列表口径），用于左侧"我的待办"菜单红色角标。
+- `activeIssueCount`（2026-07-26 新增）：本项目内**所有人的** 未解决/待审核 问题总数（不限于当前用户），用于左侧"活动问题"菜单蓝色角标。
 
 ### GET /api/projects/:id/overview
 响应：
@@ -93,8 +103,10 @@
 ## 问题（issues）
 
 ### GET /api/projects/:id/issues
-Query：`status, severity, workStatus, type, assigneeId, reporterId, keyword, view, page=1, pageSize=20`
-- `view`: `all`(默认) | `todo`(我的待办：分配给我 或 我提交但未指派处理人，且 status∈未解决,待审核) | `assigned`(分配给我：指派给我的未完结任务，status∈未解决,待审核；已解决/已关闭自动移出，2026-07-22 修订) | `reported`(我提交的)
+Query：`status, severity, workStatus, type, assigneeId, reporterId, keyword, view, sortBy, sortOrder, page=1, pageSize=20`
+- `view`: `all`(默认) | `todo`(我的待办：分配给我 或 我提交但未指派处理人，且 status∈未解决,待审核) | `assigned`(分配给我，**2026-07-26 重定义**：当前处理人是我（任何状态）+ 历史上由我点过「完成」的任务，全部显示，不再按状态过滤) | `active`(活动问题，2026-07-26 新增：本项目内所有人的 未解决/待审核，不限人) | `reported`(我提交的)
+- `keyword`（2026-07-26 修复）：**标题 / 描述内容 / 编号** 任一匹配（编号为纯数字精确匹配 seq；此前仅匹配标题，编号搜不到）。
+- `sortBy`（2026-07-26 新增）：`seq | type | status | severity | workStatus | createdAt | updatedAt`；`sortOrder`: `asc | desc`（默认 desc）。枚举列按业务顺序排序：type `缺陷→任务→提案`，status `未解决→待审核→已解决→已关闭`，severity `普通→紧急→严重`，workStatus `未开始→进行中`；同值时按编号同向兜底。非法 sortBy 回退默认（seq 倒序）。
 - 仅 admin 或项目成员。
 响应：`{ total, page, pageSize, list: [issue...] }`
 issue 形状：
@@ -120,7 +132,7 @@ issue 形状：
   "issue": { "...同上", "projectName" },
   "comments": [{ "id", "userId", "displayName", "content", "createdAt" }],
   "logs": [{ "id", "displayName", "action", "detail", "createdAt" }],
-  "attachments": [{ "id", "filename", "size", "mime", "url", "uploadedByName", "createdAt" }]
+  "attachments": [{ "id", "filename", "size", "mime", "url", "sort", "uploadedByName", "createdAt" }]  // 按 sort ASC, id ASC 返回
 }
 ```
 - `attachments[].url` 形如 `/uploads/xxx`，图片前端可直接 `<img>` 预览。
@@ -170,7 +182,15 @@ issue 形状：
 - multipart，字段名 `files`，可多文件。
 - 单文件大小 ≤ settings.maxAttachmentSizeMb（默认 10，后端强校验，超限 400）。
 - 禁止扩展名：.exe .bat .cmd .sh .msi .dll .com .scr .ps1 .vbs .js（后缀不区分大小写）。
+- 排序字段（2026-07-26 新增）：新附件 `sort` 取该问题 `max(sort)+1` 起递增；详情附件列表按 `sort ASC, id ASC` 返回。历史数据 sort=0，仍按上传先后展示。
 响应：`{ attachments: [...] }`，写日志「上传附件 N 个」。
+
+### PUT /api/issues/:id/attachments/order（2026-07-26 新增）
+- 权限：提交人 / 处理人 / admin。
+- 请求：`{ ids: [attachmentId...] }`（≤500，必须全部属于该问题，否则 400）。
+- 按数组顺序把附件 `sort` 重写为 1..N（编辑问题拖拽重排已上传图片后持久化）。
+响应：`{ message: "ok" }`，写日志「调整附件顺序」。
+- 数据库前置：`attachments` 表需有 `sort` 列（云端执行 scripts\云服务器\迁移-v8附件排序字段.bat 一次）。
 
 ### GET /api/attachments/:id/download
 - 项目成员可下载；图片可直接浏览，其他类型 Content-Disposition: attachment。

@@ -24,6 +24,19 @@
               <span class="label">{{ m.label }}</span>
             </div>
           </el-badge>
+          <el-badge
+            v-else-if="m.key === 'active'"
+            :value="project?.activeIssueCount || 0"
+            :max="99"
+            type="primary"
+            class="menu-badge menu-badge-blue"
+            :class="{ 'badge-zero': !(project?.activeIssueCount > 0) }"
+          >
+            <div class="side-item-inner">
+              <el-icon :size="18"><component :is="m.icon" /></el-icon>
+              <span class="label">{{ m.label }}</span>
+            </div>
+          </el-badge>
           <template v-else>
             <el-icon :size="18"><component :is="m.icon" /></el-icon>
             <span class="label">{{ m.label }}</span>
@@ -54,7 +67,7 @@
           :members="members"
         />
         <IssueListPanel
-          v-else-if="['all', 'todo', 'assigned', 'reported'].includes(activeMenu)"
+          v-else-if="['all', 'todo', 'assigned', 'reported', 'active'].includes(activeMenu)"
           :key="activeMenu"
           :project-id="projectId"
           :view="activeMenu"
@@ -75,7 +88,7 @@
 import { computed, onMounted, onUnmounted, provide, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  DataAnalysis, Files, AlarmClock, User, EditPen, UserFilled
+  DataAnalysis, Files, AlarmClock, User, EditPen, UserFilled, Warning
 } from '@element-plus/icons-vue'
 import AppHeader from '../components/AppHeader.vue'
 import OverviewPanel from '../components/project/OverviewPanel.vue'
@@ -98,6 +111,7 @@ const menus = computed(() => {
   const base = [
     { key: 'overview', label: '项目概况', icon: DataAnalysis },
     { key: 'all', label: '所有问题', icon: Files },
+    { key: 'active', label: '活动问题', icon: Warning },
     { key: 'todo', label: '我的待办', icon: AlarmClock },
     { key: 'assigned', label: '分配给我', icon: User },
     { key: 'reported', label: '我提交的', icon: EditPen }
@@ -200,6 +214,11 @@ onUnmounted(() => {
   transform: none;
   border: none;
   box-shadow: 0 2px 6px rgba(245, 63, 63, 0.4);
+}
+/* 活动问题菜单蓝色数字角标 */
+.menu-badge-blue :deep(.el-badge__content) {
+  background-color: #0096e0;
+  box-shadow: 0 2px 6px rgba(0, 150, 224, 0.4);
 }
 .badge-zero :deep(.el-badge__content) {
   display: none;

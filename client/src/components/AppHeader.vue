@@ -8,7 +8,7 @@
             <path d="m9 12 2 2 4-4.5" stroke="#0096e0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </span>
-        BugClose
+        {{ appConfig.appName }}
       </div>
 
       <el-breadcrumb v-if="crumbs.length" separator="/">
@@ -67,6 +67,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '../stores/auth'
+import { appConfig } from '../utils/appConfig'
 import ChangePasswordDialog from './ChangePasswordDialog.vue'
 
 const props = defineProps({

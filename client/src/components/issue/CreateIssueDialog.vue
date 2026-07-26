@@ -121,7 +121,7 @@
               <el-option v-for="m in members" :key="m.id" :label="m.displayName" :value="m.id" />
             </el-select>
           </el-form-item>
-          <el-form-item label="计划日期">
+          <el-form-item v-if="appConfig.showPlanDueDates" label="计划日期">
             <el-date-picker
               v-model="form.planDate"
               type="date"
@@ -130,7 +130,7 @@
               style="width: 280px"
             />
           </el-form-item>
-          <el-form-item label="截止日期">
+          <el-form-item v-if="appConfig.showPlanDueDates" label="截止日期">
             <el-date-picker
               v-model="form.dueDate"
               type="date"
@@ -155,6 +155,7 @@ import { inject, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Paperclip, CirclePlus, Picture, Plus, CircleCloseFilled } from '@element-plus/icons-vue'
 import { createIssue, uploadAttachments, getSettings } from '../../api'
+import { appConfig } from '../../utils/appConfig'
 import { ISSUE_TYPES, SEVERITY_TYPES, isForbiddenFile, isImageMime, formatSize } from '../../utils/format'
 
 const props = defineProps({
@@ -297,8 +298,9 @@ async function submit() {
       severity: form.severity,
       description: form.description || undefined,
       assigneeId: form.assigneeId || undefined,
-      planDate: form.planDate || undefined,
-      dueDate: form.dueDate || undefined
+      // 日期功能被外部配置关闭时不提交这两个字段
+      planDate: appConfig.showPlanDueDates ? form.planDate || undefined : undefined,
+      dueDate: appConfig.showPlanDueDates ? form.dueDate || undefined : undefined
     })
     if (files.value.length) {
       try {

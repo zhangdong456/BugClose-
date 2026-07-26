@@ -46,6 +46,10 @@ async function startServer({ port, dbName }) {
     DB_PORT: process.env.DB_PORT || '3306',
     DB_USER: process.env.DB_USER || 'root',
     DB_PASS: process.env.DB_PASS || 'root123456',
+    // 钉死外部配置项，保证契约断言不受本机 server/.env 用户配置影响（process.env 优先于 dotenv）
+    APP_NAME: 'BugClose',
+    SHOW_PLAN_DUE_DATES: 'true',
+    SHOW_UPDATED_TIME: 'true',
   };
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'index.js')], {
     env,

@@ -28,4 +28,14 @@ module.exports = {
   // 优先级：命令行 > 环境变量 > 默认 8080
   port: cli.port || parseInt(process.env.PORT || '8080', 10),
   host: cli.host || process.env.HOST || '0.0.0.0',
+  // 平台名称（浏览器标题/页头/登录页品牌名），.env 配 APP_NAME，重启服务生效
+  appName: (process.env.APP_NAME || 'BugClose').trim() || 'BugClose',
+  // 计划日期/截止日期功能开关：.env 配 SHOW_PLAN_DUE_DATES=false 则全界面隐藏，重启服务生效
+  showPlanDueDates: !['false', '0', 'no', 'off'].includes(
+    String(process.env.SHOW_PLAN_DUE_DATES || 'true').trim().toLowerCase()
+  ),
+  // 修改时间显示开关：.env 配 SHOW_UPDATED_TIME=false 则列表与详情不再显示修改时间，重启服务生效
+  showUpdatedTime: !['false', '0', 'no', 'off'].includes(
+    String(process.env.SHOW_UPDATED_TIME || 'true').trim().toLowerCase()
+  ),
 };

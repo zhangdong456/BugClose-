@@ -11,7 +11,7 @@
             <path d="m9 12 2 2 4-4.5" stroke="#0096e0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </div>
-        <div class="brand-name">BugClose</div>
+        <div class="brand-name">{{ appConfig.appName }}</div>
         <div class="brand-sub">缺陷管理平台</div>
       </div>
 
@@ -47,6 +47,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { User, Lock } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '../stores/auth'
+import { appConfig } from '../utils/appConfig'
 import ChangePasswordDialog from '../components/ChangePasswordDialog.vue'
 
 const auth = useAuthStore()

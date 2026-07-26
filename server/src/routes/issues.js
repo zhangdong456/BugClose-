@@ -45,32 +45,77 @@ router.get('/projects/:id/issues', async (req, res) => {
   if (req.user.role !== 'admin' && !(await isProjectMember(projectId, req.user.id))) {
     return res.status(403).json({ message: '无权限访问该项目' });
   }
-  const { status, severity, workStatus, type, assigneeId, reporterId, keyword, view } = req.query;
+  const { status, severity, workStatus, type, assigneeId, reporterId, keyword, view, sortBy, sortOrder } = req.query;
   const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
   const pageSize = Math.min(100, Math.max(1, parseInt(req.query.pageSize || '20', 10) || 20));
 
   const where = { projectId };
+  const andConds = [];
   if (status) where.status = status;
   if (severity) where.severity = severity;
   if (workStatus) where.workStatus = workStatus;
   if (type) where.type = type;
   if (assigneeId) where.assigneeId = parseInt(assigneeId, 10);
   if (reporterId) where.reporterId = parseInt(reporterId, 10);
-  if (keyword) where.title = { [Op.like]: `%${keyword}%` };
+  if (keyword && String(keyword).trim()) {
+    // 关键字 = 标题 / 描述内容 / 编号 任一匹配（2026-07-26 修复：此前仅匹配标题，编号搜不到）
+    const kw = String(keyword).trim();
+    const kwConds = [
+      { title: { [Op.like]: `%${kw}%` } },
+      { description: { [Op.like]: `%${kw}%` } },
+    ];
+    if (/^\d+$/.test(kw)) kwConds.push({ seq: parseInt(kw, 10) });
+    andConds.push({ [Op.or]: kwConds });
+  }
 
   if (view === 'todo') {
     // 我的待办 = 需要我处理的（未解决/待审核）：指派给我的 + 我提交但未指派处理人的
     where.status = { [Op.in]: ['未解决', '待审核'] };
-    where[Op.or] = [
-      { assigneeId: req.user.id },
-      { reporterId: req.user.id, assigneeId: null },
-    ];
+    andConds.push({
+      [Op.or]: [
+        { assigneeId: req.user.id },
+        { reporterId: req.user.id, assigneeId: null },
+      ],
+    });
   } else if (view === 'assigned') {
-    // 分配给我 = 指派给我的未完结任务（2026-07-22 修订：已解决/已关闭自动移出，不再永久残留）
-    where.assigneeId = req.user.id;
+    // 分配给我（2026-07-26 重定义）：当前处理人是我（任何状态）+ 历史上由我点过「完成」的任务，全部显示
+    const completedRows = await IssueLog.findAll({
+      attributes: ['issueId'],
+      where: { userId: req.user.id, action: '完成，提交审核', issueId: { [Op.ne]: null } },
+      group: ['issueId'],
+      raw: true,
+    });
+    const completedIds = completedRows.map((r) => r.issueId);
+    andConds.push({
+      [Op.or]: [
+        { assigneeId: req.user.id },
+        { id: { [Op.in]: completedIds.length ? completedIds : [-1] } },
+      ],
+    });
+  } else if (view === 'active') {
+    // 活动问题（2026-07-26 新增）：本项目内所有 未解决/待审核 的问题，不限人
     where.status = { [Op.in]: ['未解决', '待审核'] };
   } else if (view === 'reported') {
     where.reporterId = req.user.id;
+  }
+  if (andConds.length) where[Op.and] = andConds;
+
+  // 列排序（2026-07-26 新增）：枚举列按业务顺序 FIELD() 排序，其余按字段直排
+  // 注意：FIELD() 里必须用物理列名（underscored：work_status），用属性名会报 Unknown column
+  const SORTABLE = {
+    seq: 'seq',
+    type: sequelize.literal("FIELD(`Issue`.`type`,'缺陷','任务','提案')"),
+    status: sequelize.literal("FIELD(`Issue`.`status`,'未解决','待审核','已解决','已关闭')"),
+    severity: sequelize.literal("FIELD(`Issue`.`severity`,'普通','紧急','严重')"),
+    workStatus: sequelize.literal("FIELD(`Issue`.`work_status`,'未开始','进行中')"),
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt',
+  };
+  const dir = String(sortOrder || '').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+  let order = [['seq', 'DESC']];
+  if (sortBy && SORTABLE[sortBy]) {
+    order = [[SORTABLE[sortBy], dir]];
+    if (sortBy !== 'seq') order.push(['seq', dir]); // 同值时按编号同向兜底，保证分页稳定
   }
 
   const { count, rows } = await Issue.findAndCountAll({
@@ -79,7 +124,7 @@ router.get('/projects/:id/issues', async (req, res) => {
     attributes: {
       include: [[sequelize.literal('(SELECT COUNT(*) FROM attachments WHERE attachments.issue_id = Issue.id)'), 'attachmentCount']],
     },
-    order: [['seq', 'DESC']],
+    order,
     limit: pageSize,
     offset: (page - 1) * pageSize,
   });
@@ -162,7 +207,7 @@ router.get('/issues/:id', async (req, res) => {
   const attachments = await Attachment.findAll({
     where: { issueId: issue.id },
     include: [{ model: User, as: 'uploader', attributes: ['displayName'] }],
-    order: [['id', 'ASC']],
+    order: [['sort', 'ASC'], ['id', 'ASC']], // 图片排序（2026-07-26）：sort 优先，同值按入库先后
   });
   const issueJson = { ...toIssueJson(issue), projectName: project ? project.name : null };
   delete issueJson.attachmentCount;
@@ -401,6 +446,8 @@ router.post('/issues/:id/attachments', attachmentUpload, async (req, res) => {
     return;
   }
   if (!req.files || req.files.length === 0) return res.status(400).json({ message: '请选择要上传的文件' });
+  // 新附件追加到排序末尾（max(sort)+1 起递增），历史数据 sort=0 仍按 id 排
+  let nextSort = ((await Attachment.max('sort', { where: { issueId: issue.id } })) || 0) + 1;
   const saved = [];
   for (const f of req.files) {
     const att = await Attachment.create({
@@ -410,6 +457,7 @@ router.post('/issues/:id/attachments', attachmentUpload, async (req, res) => {
       size: f.size,
       mime: f.mimetype || 'application/octet-stream',
       uploadedBy: req.user.id,
+      sort: nextSort++,
     });
     saved.push({ ...att.toJSON(), uploader: { displayName: req.user.displayName } });
   }
@@ -417,6 +465,37 @@ router.post('/issues/:id/attachments', attachmentUpload, async (req, res) => {
   await issue.save();
   await writeLog(issue.id, req.user.id, '上传附件', `上传附件 ${saved.length} 个`);
   res.json({ attachments: saved.map(toAttachmentJson) });
+});
+
+// PUT /api/issues/:id/attachments/order（提交人/处理人/admin，2026-07-26 新增）
+// 编辑问题拖拽排序后持久化：body { ids: [attachmentId...] } 按数组顺序重排 sort（1..N）
+router.put('/issues/:id/attachments/order', async (req, res) => {
+  const issue = await loadIssue(req.params.id);
+  if (!issue) return res.status(404).json({ message: '问题不存在' });
+  if (!(await checkIssueAccess(req, res, issue))) return;
+  const isOwner = req.user.role === 'admin' || issue.reporterId === req.user.id || issue.assigneeId === req.user.id;
+  if (!isOwner) return res.status(403).json({ message: '只有提交人、处理人或管理员可以调整附件顺序' });
+  const { ids } = req.body || {};
+  if (!Array.isArray(ids) || ids.length > 500) return res.status(400).json({ message: 'ids 必须是长度 ≤500 的数组' });
+  const attIds = ids.map((n) => parseInt(n, 10)).filter((n) => Number.isInteger(n));
+  if (attIds.length !== ids.length) return res.status(400).json({ message: 'ids 含有非法值' });
+  // 只允许重排本问题下的附件
+  const owned = await Attachment.count({ where: { issueId: issue.id, id: { [Op.in]: attIds } } });
+  if (owned !== attIds.length) return res.status(400).json({ message: '存在不属于该问题的附件' });
+  const t = await sequelize.transaction();
+  try {
+    for (let i = 0; i < attIds.length; i++) {
+      await Attachment.update({ sort: i + 1 }, { where: { id: attIds[i] }, transaction: t });
+    }
+    await t.commit();
+  } catch (e) {
+    await t.rollback();
+    throw e;
+  }
+  issue.updatedBy = req.user.id;
+  await issue.save();
+  await writeLog(issue.id, req.user.id, '调整附件顺序', `调整问题 #${issue.seq} 附件顺序（${attIds.length} 个）`);
+  res.json({ message: 'ok' });
 });
 
 // GET /api/attachments/:id/download（图片 inline 预览，其余 attachment 下载）

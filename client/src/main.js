@@ -7,6 +7,10 @@ import * as Icons from '@element-plus/icons-vue'
 import App from './App.vue'
 import router from './router'
 import './styles/theme.css'
+import { loadAppConfig } from './utils/appConfig'
+
+// 启动即拉取外部配置（平台名称/日期功能开关），不阻塞首屏渲染
+loadAppConfig()
 
 const app = createApp(App)
 app.use(createPinia())

@@ -66,9 +66,10 @@
               <div class="field"><span class="k">所属项目</span><span class="v">{{ issue.projectName }}</span></div>
               <div class="field"><span class="k">提交人</span><span class="v">{{ issue.reporterName }}</span></div>
               <div class="field"><span class="k">处理人</span><span class="v">{{ issue.assigneeName || '未指派' }}</span></div>
-              <div class="field"><span class="k">计划日期</span><span class="v">{{ formatDate(issue.planDate) || '—' }}</span></div>
-              <div class="field"><span class="k">截止日期</span><span class="v">{{ formatDate(issue.dueDate) || '—' }}</span></div>
-              <div class="field"><span class="k">修改时间</span><span class="v">{{ formatDateTime(issue.updatedAt) }}</span></div>
+              <div v-if="appConfig.showPlanDueDates" class="field"><span class="k">计划日期</span><span class="v">{{ formatDate(issue.planDate) || '—' }}</span></div>
+              <div v-if="appConfig.showPlanDueDates" class="field"><span class="k">截止日期</span><span class="v">{{ formatDate(issue.dueDate) || '—' }}</span></div>
+              <div class="field"><span class="k">创建时间</span><span class="v">{{ formatDateTime(issue.createdAt) }}</span></div>
+              <div v-if="appConfig.showUpdatedTime" class="field"><span class="k">修改时间</span><span class="v">{{ formatDateTime(issue.updatedAt) }}</span></div>
             </div>
           </div>
 
@@ -195,7 +196,7 @@
     </el-dialog>
 
     <!-- 编辑问题 -->
-    <el-dialog v-model="editVisible" title="编辑问题" width="560px" append-to-body :close-on-click-modal="false">
+    <el-dialog v-model="editVisible" title="编辑问题" width="640px" append-to-body :close-on-click-modal="false">
       <el-form :model="editForm" label-width="90px">
         <el-form-item label="标题" required>
           <el-input v-model="editForm.title" maxlength="200" show-word-limit />
@@ -213,11 +214,99 @@
         <el-form-item label="描述">
           <el-input v-model="editForm.description" type="textarea" :rows="5" maxlength="2000" show-word-limit />
         </el-form-item>
-        <el-form-item label="计划日期">
+        <el-form-item v-if="appConfig.showPlanDueDates" label="计划日期">
           <el-date-picker v-model="editForm.planDate" type="date" value-format="YYYY-MM-DD" style="width: 200px" />
         </el-form-item>
-        <el-form-item label="截止日期">
+        <el-form-item v-if="appConfig.showPlanDueDates" label="截止日期">
           <el-date-picker v-model="editForm.dueDate" type="date" value-format="YYYY-MM-DD" style="width: 200px" />
+        </el-form-item>
+        <el-form-item label="附件">
+          <div class="attach-area">
+            <el-upload :auto-upload="false" :show-file-list="false" multiple :on-change="onEditPick">
+              <el-button :icon="Paperclip" plain size="small">添加附件</el-button>
+            </el-upload>
+            <div class="tip">单个文件 ≤ {{ localMaxSizeMb }}MB；新附件点「保存」后上传</div>
+            <ul v-if="fileAttachments.length" class="file-list">
+              <li v-for="att in fileAttachments" :key="'old-' + att.id">
+                <el-icon><Document /></el-icon>
+                <span class="fname" :title="att.filename">{{ att.filename }}</span>
+                <span class="fsize">{{ formatSize(att.size) }} · 已上传</span>
+                <el-popconfirm
+                  v-if="canDeleteAttachment(att)"
+                  title="确定删除该附件？"
+                  @confirm="removeAttachment(att)"
+                >
+                  <template #reference>
+                    <el-icon class="rm" @click.stop><Close /></el-icon>
+                  </template>
+                </el-popconfirm>
+              </li>
+            </ul>
+            <ul v-if="editFiles.length" class="file-list">
+              <li v-for="(f, i) in editFiles" :key="'new-' + i">
+                <el-icon><Document /></el-icon>
+                <span class="fname" :title="f.name">{{ f.name }}</span>
+                <span class="fsize">{{ formatSize(f.size) }} · 待上传</span>
+                <el-icon class="rm" @click="editFiles.splice(i, 1)"><Close /></el-icon>
+              </li>
+            </ul>
+          </div>
+        </el-form-item>
+        <el-form-item label="图片">
+          <div
+            class="img-drop-zone"
+            :class="{ 'drag-over': editDragOver }"
+            tabindex="0"
+            @dragover.prevent="editDragOver = true"
+            @dragleave.prevent="editDragOver = false"
+            @drop.prevent="onEditDropImages"
+            @paste="onEditPasteImages"
+          >
+            <div v-if="!editImageItems.length" class="drop-placeholder">
+              <el-icon :size="26"><Picture /></el-icon>
+              <div>将本地图片拖拽到这里，或</div>
+              <el-upload :auto-upload="false" :show-file-list="false" multiple accept="image/*" :on-change="onEditPickImage">
+                <el-button :icon="Plus" plain size="small">上传图片</el-button>
+              </el-upload>
+              <div class="tip">支持多张图片；单个 ≤ {{ localMaxSizeMb }}MB；点击此框后可直接 Ctrl+V 粘贴截图</div>
+            </div>
+            <template v-else>
+              <div class="img-grid">
+                <div
+                  v-for="(img, i) in editImageItems"
+                  :key="img.kind + '-' + (img.kind === 'old' ? img.att.id : img.key)"
+                  class="img-item"
+                  :class="{ 'img-dragging': editDragIndex === i }"
+                  draggable="true"
+                  :title="img.name + '（拖拽可排序）'"
+                  @dragstart="editDragIndex = i"
+                  @dragend="editDragIndex = -1"
+                  @dragover.prevent
+                  @drop.prevent="onEditSort(i)"
+                >
+                  <img :src="img.url" :alt="img.name" />
+                  <el-popconfirm
+                    v-if="img.kind === 'old' && canDeleteAttachment(img.att)"
+                    title="确定删除该图片？"
+                    @confirm="removeEditImage(i)"
+                  >
+                    <template #reference>
+                      <el-icon class="img-rm" @click.stop><CircleCloseFilled /></el-icon>
+                    </template>
+                  </el-popconfirm>
+                  <el-icon v-else class="img-rm" @click.stop="removeEditImage(i)"><CircleCloseFilled /></el-icon>
+                  <div class="img-order">{{ i + 1 }}</div>
+                </div>
+                <el-upload :auto-upload="false" :show-file-list="false" multiple accept="image/*" :on-change="onEditPickImage" class="img-add">
+                  <div class="img-add-inner">
+                    <el-icon :size="20"><Plus /></el-icon>
+                    <span>继续添加</span>
+                  </div>
+                </el-upload>
+              </div>
+              <div class="tip">已上传图片可直接拖拽重排、删除；新图片点「保存」后按当前顺序上传；点击框内空白处可 Ctrl+V 继续粘贴</div>
+            </template>
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -233,7 +322,7 @@ import { computed, inject, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ChatDotRound, Position, VideoPlay, CircleCheck, Select, RefreshLeft,
-  FolderChecked, EditPen, Paperclip, Download, Delete
+  FolderChecked, EditPen, Paperclip, Download, Delete, Picture, Plus, CircleCloseFilled
 } from '@element-plus/icons-vue'
 import StatusTag from '../StatusTag.vue'
 import SeverityTag from '../SeverityTag.vue'
@@ -242,10 +331,11 @@ import TypeTag from '../TypeTag.vue'
 import {
   getIssue, updateIssue, addComment, startIssue, completeIssue,
   reviewIssue, assignIssue, closeIssue, deleteIssue, uploadAttachments, deleteAttachment,
-  getSettings
+  updateAttachmentOrder, getSettings
 } from '../../api'
 import http from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
+import { appConfig } from '../../utils/appConfig'
 import {
   ISSUE_TYPES, SEVERITY_TYPES, formatDate, formatDateTime, formatSize,
   isImageMime, isForbiddenFile
@@ -279,6 +369,14 @@ const assignTarget = ref(null)
 
 const editVisible = ref(false)
 const editForm = reactive({ title: '', type: '', severity: '', description: '', planDate: null, dueDate: null })
+
+// 编辑弹窗里的附件/图片队列（新文件先排队、保存时随问题一并上传）
+const editFiles = ref([])
+// 图片为「已上传 + 新排队」混合列表，可整体拖拽重排：{ kind:'old', att, name, url } | { kind:'new', key, raw, name, url }
+const editImageItems = ref([])
+const editDragOver = ref(false)
+const editDragIndex = ref(-1)
+let editImgKey = 0
 
 // 附件大小上限：优先取后台配置，保证任意入口打开的抽屉都一致
 const localMaxSizeMb = ref(props.maxSizeMb)
@@ -440,7 +538,93 @@ function openEdit() {
   editForm.description = issue.value.description || ''
   editForm.planDate = issue.value.planDate ? formatDate(issue.value.planDate) : null
   editForm.dueDate = issue.value.dueDate ? formatDate(issue.value.dueDate) : null
+  editFiles.value = []
+  editImageItems.value.forEach((img) => { if (img.kind === 'new') URL.revokeObjectURL(img.url) })
+  // 已上传图片进入可编辑列表（可重排/删除），与详情画廊同顺序
+  editImageItems.value = imageAttachments.value.map((att) => ({
+    kind: 'old', att, name: att.filename, url: att.url
+  }))
+  editDragOver.value = false
+  editDragIndex.value = -1
   editVisible.value = true
+}
+
+// ---------- 编辑弹窗：附件/图片队列 ----------
+
+function checkRawFile(raw) {
+  if (!raw) return false
+  if (isForbiddenFile(raw.name)) {
+    ElMessage.error(`「${raw.name}」为禁止上传的文件类型`)
+    return false
+  }
+  if (raw.size > localMaxSizeMb.value * 1024 * 1024) {
+    ElMessage.error(`「${raw.name}」超过 ${localMaxSizeMb.value}MB 大小限制`)
+    return false
+  }
+  return true
+}
+
+function onEditPick(file) {
+  if (checkRawFile(file.raw)) editFiles.value.push(file.raw)
+}
+
+function addEditImages(rawFiles) {
+  for (const raw of rawFiles) {
+    if (!raw) continue
+    if (!(raw.type && raw.type.startsWith('image/')) && !isImageMime(null, raw.name)) {
+      ElMessage.error(`「${raw.name}」不是图片文件`)
+      continue
+    }
+    if (!checkRawFile(raw)) continue
+    editImageItems.value.push({ kind: 'new', key: ++editImgKey, raw, name: raw.name, url: URL.createObjectURL(raw) })
+  }
+}
+
+function onEditPickImage(file) {
+  addEditImages([file.raw])
+}
+
+function onEditDropImages(e) {
+  editDragOver.value = false
+  addEditImages(Array.from(e.dataTransfer?.files || []))
+}
+
+function onEditPasteImages(e) {
+  const items = Array.from(e.clipboardData?.items || [])
+  const pasted = items
+    .filter((it) => it.kind === 'file' && it.type && it.type.startsWith('image/'))
+    .map((it) => it.getAsFile())
+    .filter(Boolean)
+  if (!pasted.length) return
+  e.preventDefault()
+  addEditImages(pasted)
+}
+
+function onEditSort(targetIndex) {
+  const from = editDragIndex.value
+  editDragIndex.value = -1
+  if (from < 0 || from === targetIndex) return
+  const [moved] = editImageItems.value.splice(from, 1)
+  editImageItems.value.splice(targetIndex, 0, moved)
+}
+
+// 删除：新图片移出队列；已上传图片立即调接口删除（popconfirm 确认后触发）
+async function removeEditImage(i) {
+  const item = editImageItems.value[i]
+  if (!item) return
+  if (item.kind === 'new') {
+    URL.revokeObjectURL(item.url)
+    editImageItems.value.splice(i, 1)
+    return
+  }
+  try {
+    await deleteAttachment(item.att.id)
+    ElMessage.success('图片已删除')
+    editImageItems.value.splice(i, 1)
+    refresh()
+  } catch {
+    /* 拦截器已提示 */
+  }
 }
 
 async function doEdit() {
@@ -455,9 +639,40 @@ async function doEdit() {
       type: editForm.type,
       severity: editForm.severity,
       description: editForm.description,
-      planDate: editForm.planDate || null,
-      dueDate: editForm.dueDate || null
+      // 日期功能被外部配置关闭时不提交这两个字段（保留原值）
+      planDate: appConfig.showPlanDueDates ? editForm.planDate || null : undefined,
+      dueDate: appConfig.showPlanDueDates ? editForm.dueDate || null : undefined
     })
+    // 附件队列随保存一并上传
+    if (editFiles.value.length) {
+      try {
+        await uploadAttachments(issue.value.id, editFiles.value)
+      } catch {
+        ElMessage.warning('问题已保存，但部分附件上传失败，可在详情中重新上传')
+      }
+    }
+    // 新图片按当前显示顺序上传，随后把「旧保留 + 新上传」的整体顺序持久化
+    const newItems = editImageItems.value.filter((it) => it.kind === 'new')
+    let newIds = []
+    if (newItems.length) {
+      try {
+        const res = await uploadAttachments(issue.value.id, newItems.map((it) => it.raw))
+        newIds = (res.attachments || []).map((a) => a.id)
+      } catch {
+        ElMessage.warning('问题已保存，但部分图片上传失败，可在详情中重新上传')
+      }
+    }
+    const newIdQueue = [...newIds]
+    const orderedIds = editImageItems.value
+      .map((it) => (it.kind === 'old' ? it.att.id : newIdQueue.shift()))
+      .filter((id) => Number.isInteger(id))
+    if (orderedIds.length) {
+      try {
+        await updateAttachmentOrder(issue.value.id, orderedIds)
+      } catch {
+        ElMessage.warning('问题已保存，但图片顺序保存失败')
+      }
+    }
     ElMessage.success('已保存')
     editVisible.value = false
     refresh()
@@ -796,5 +1011,151 @@ async function removeAttachment(att) {
 .log-detail {
   color: #7a8ba0;
   font-size: 13px;
+}
+
+/* 编辑弹窗：附件区 */
+.attach-area .tip {
+  color: #98a6b7;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.file-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  width: 100%;
+}
+.file-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #f5f7fa;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.fname {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fsize {
+  color: #98a6b7;
+  font-size: 12px;
+}
+.rm {
+  cursor: pointer;
+  color: #98a6b7;
+}
+.rm:hover {
+  color: #f56c6c;
+}
+
+/* 编辑弹窗：图片上传框 */
+.img-drop-zone {
+  width: 100%;
+  border: 1px dashed #c6d4e2;
+  border-radius: 8px;
+  padding: 12px;
+  background: #fafcff;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  cursor: text;
+}
+.img-drop-zone:focus {
+  outline: none;
+  border-color: #0096e0;
+  box-shadow: 0 0 0 2px rgba(0, 150, 224, 0.14);
+}
+.img-drop-zone.drag-over {
+  border-color: #0096e0;
+  background: #ecf6fd;
+}
+.drop-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #98a6b7;
+  font-size: 13px;
+  padding: 14px 0;
+}
+.drop-placeholder .tip,
+.img-drop-zone .tip {
+  color: #b8c6d4;
+  font-size: 12px;
+}
+.img-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.img-item {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #e4ebf3;
+  cursor: grab;
+  flex-shrink: 0;
+}
+.img-item.img-dragging {
+  opacity: 0.4;
+}
+.img-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.img-rm {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 16px;
+}
+.img-rm:hover {
+  background: #f56c6c;
+}
+.img-order {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  background: rgba(0, 150, 224, 0.85);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-top-right-radius: 6px;
+}
+.img-add {
+  width: 92px;
+  height: 92px;
+  flex-shrink: 0;
+}
+.img-add-inner {
+  width: 92px;
+  height: 92px;
+  border: 1px dashed #c6d4e2;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #98a6b7;
+  font-size: 12px;
+  cursor: pointer;
+}
+.img-add-inner:hover {
+  border-color: #0096e0;
+  color: #0096e0;
 }
 </style>
