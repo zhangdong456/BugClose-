@@ -57,6 +57,7 @@ export const updateIssue = (id, data) => http.put(`/issues/${id}`, data)
 export const addComment = (id, content) =>
   http.post(`/issues/${id}/comments`, { content })
 export const startIssue = (id) => http.post(`/issues/${id}/start`)
+export const pauseIssue = (id) => http.post(`/issues/${id}/pause`)
 export const completeIssue = (id) => http.post(`/issues/${id}/complete`)
 export const reviewIssue = (id, approved, comment) =>
   http.post(`/issues/${id}/review`, { approved, comment: comment || undefined })

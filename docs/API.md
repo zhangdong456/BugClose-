@@ -150,6 +150,10 @@ issue 形状：
 - 仅当前处理人（或 admin）。workStatus 未开始→进行中；其他情况 400。
 响应：`{ issue }`，日志「开始工作」。
 
+### POST /api/issues/:id/pause
+- 仅当前处理人（或 admin）。workStatus 进行中→未开始；其他情况 400。
+响应：`{ issue }`，日志「暂停工作」。
+
 ### POST /api/issues/:id/complete
 - 仅当前处理人（或 admin），且 status=未解决。status→待审核，workStatus 无条件→未开始。
 - **自动转交**：若处理人≠提交人，处理人自动变更为提交人，写日志「自动转交」。

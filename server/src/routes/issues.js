@@ -305,6 +305,23 @@ router.post('/issues/:id/start', async (req, res) => {
   res.json({ issue: toIssueJson(full) });
 });
 
+// POST /api/issues/:id/pause（当前处理人或 admin，进行中 → 未开始）
+router.post('/issues/:id/pause', async (req, res) => {
+  const issue = await loadIssue(req.params.id);
+  if (!issue) return res.status(404).json({ message: '问题不存在' });
+  if (!(await checkIssueAccess(req, res, issue))) return;
+  if (req.user.role !== 'admin' && issue.assigneeId !== req.user.id) {
+    return res.status(403).json({ message: '只有当前处理人可以暂停工作' });
+  }
+  if (issue.workStatus !== '进行中') return res.status(400).json({ message: '当前工作状态不能暂停工作' });
+  issue.workStatus = '未开始';
+  issue.updatedBy = req.user.id;
+  await issue.save();
+  await writeLog(issue.id, req.user.id, '暂停工作', `暂停处理问题 #${issue.seq}`);
+  const full = await loadIssue(issue.id);
+  res.json({ issue: toIssueJson(full) });
+});
+
 // POST /api/issues/:id/complete（当前处理人或 admin，且 status=未解决）
 router.post('/issues/:id/complete', async (req, res) => {
   const issue = await loadIssue(req.params.id);

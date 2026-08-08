@@ -215,6 +215,15 @@ async function main() {
   ok('B 开始工作 → 进行中', r.status === 200 && r.json.issue.workStatus === '进行中');
   r = await api('POST', `/api/issues/${issue1.id}/start`, { token: tokB });
   ok('重复开始工作返回 400', r.status === 400);
+  // 暂停工作（2026-08-08 新增）：进行中 → 未开始
+  r = await api('POST', `/api/issues/${issue1.id}/pause`, { token: tokA });
+  ok('非处理人暂停工作返回 403', r.status === 403);
+  r = await api('POST', `/api/issues/${issue1.id}/pause`, { token: tokB });
+  ok('B 暂停工作 → 未开始', r.status === 200 && r.json.issue.workStatus === '未开始');
+  r = await api('POST', `/api/issues/${issue1.id}/pause`, { token: tokB });
+  ok('未开始时暂停返回 400', r.status === 400);
+  r = await api('POST', `/api/issues/${issue1.id}/start`, { token: tokB });
+  ok('暂停后可重新开始 → 进行中', r.status === 200 && r.json.issue.workStatus === '进行中');
   r = await api('POST', `/api/issues/${issue1.id}/assign`, { token: tokB, body: { assigneeId: userC.id } });
   ok('转交给非成员返回 400', r.status === 400);
   // 2026-07-22 权限收紧：转交/指派仅当前处理人或提交人（或 admin）
@@ -268,7 +277,7 @@ async function main() {
   const detail = r.json;
   ok('详情包含 projectName/comments/logs/attachments', r.status === 200 && detail.issue.projectName === '订单系统' && detail.comments.length === 1 && detail.attachments.length === 2);
   const actions = (detail.logs || []).map((l) => l.action + (l.detail ? `:${l.detail}` : ''));
-  const needLogs = ['创建问题', '上传附件:上传附件 2 个', '开始工作', '转交:转交给 张三', '完成，提交审核', '自动转交', '审核打回', '审核通过', '关闭问题', '评论'];
+  const needLogs = ['创建问题', '上传附件:上传附件 2 个', '开始工作', '暂停工作', '转交:转交给 张三', '完成，提交审核', '自动转交', '审核打回', '审核通过', '关闭问题', '评论'];
   ok('日志完整记录全部操作', needLogs.every((n) => actions.some((a) => a.startsWith(n))), JSON.stringify(actions));
 
   // ---------- 附件排序（2026-07-26 新增） ----------

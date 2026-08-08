@@ -71,10 +71,10 @@
         <el-table-column label="状态" width="90" prop="status" sortable="custom">
           <template #default="{ row }"><StatusTag :value="row.status" /></template>
         </el-table-column>
-        <el-table-column label="严重程度" width="100" prop="severity" sortable="custom">
+        <el-table-column label="严重程度" width="120" prop="severity" sortable="custom">
           <template #default="{ row }"><SeverityTag :value="row.severity" /></template>
         </el-table-column>
-        <el-table-column label="工作状态" width="100" prop="workStatus" sortable="custom">
+        <el-table-column label="工作状态" width="120" prop="workStatus" sortable="custom">
           <template #default="{ row }"><WorkStatusTag :value="row.workStatus" /></template>
         </el-table-column>
         <el-table-column label="处理人" width="90">
@@ -86,8 +86,8 @@
         <el-table-column v-if="appConfig.showPlanDueDates" label="截止日期" width="100">
           <template #default="{ row }">{{ formatDate(row.dueDate) || '—' }}</template>
         </el-table-column>
-        <el-table-column label="修改人" width="90">
-          <template #default="{ row }">{{ row.updatedByName || '—' }}</template>
+        <el-table-column label="创建人" width="90">
+          <template #default="{ row }">{{ row.reporterName || '—' }}</template>
         </el-table-column>
         <el-table-column v-if="appConfig.showUpdatedTime" label="修改时间" width="150" prop="updatedAt" sortable="custom">
           <template #default="{ row }">{{ formatDateTime(row.updatedAt) }}</template>

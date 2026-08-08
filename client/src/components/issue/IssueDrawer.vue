@@ -19,6 +19,9 @@
             <el-button v-if="canStart" size="small" type="primary" plain :icon="VideoPlay" @click="doStart">
               开始工作
             </el-button>
+            <el-button v-if="canPause" size="small" type="warning" plain :icon="VideoPause" @click="doPause">
+              暂停工作
+            </el-button>
             <el-button v-if="canComplete" size="small" type="success" :icon="CircleCheck" @click="doComplete">
               完成
             </el-button>
@@ -321,7 +324,7 @@
 import { computed, inject, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  ChatDotRound, Position, VideoPlay, CircleCheck, Select, RefreshLeft,
+  ChatDotRound, Position, VideoPlay, VideoPause, CircleCheck, Select, RefreshLeft,
   FolderChecked, EditPen, Paperclip, Download, Delete, Picture, Plus, CircleCloseFilled
 } from '@element-plus/icons-vue'
 import StatusTag from '../StatusTag.vue'
@@ -329,7 +332,7 @@ import SeverityTag from '../SeverityTag.vue'
 import WorkStatusTag from '../WorkStatusTag.vue'
 import TypeTag from '../TypeTag.vue'
 import {
-  getIssue, updateIssue, addComment, startIssue, completeIssue,
+  getIssue, updateIssue, addComment, startIssue, pauseIssue, completeIssue,
   reviewIssue, assignIssue, closeIssue, deleteIssue, uploadAttachments, deleteAttachment,
   updateAttachmentOrder, getSettings
 } from '../../api'
@@ -401,6 +404,10 @@ const canStart = computed(
   () => issue.value && (isAssignee.value || isAdmin.value) &&
     issue.value.workStatus === '未开始' && issue.value.status === '未解决'
 )
+// 暂停：进行中 → 未开始（与 canStart 互斥，出现在原「开始工作」位置）
+const canPause = computed(
+  () => issue.value && (isAssignee.value || isAdmin.value) && issue.value.workStatus === '进行中'
+)
 const canComplete = computed(
   () => issue.value && (isAssignee.value || isAdmin.value) && issue.value.status === '未解决'
 )
@@ -448,6 +455,17 @@ async function doStart() {
   try {
     await startIssue(issue.value.id)
     ElMessage.success('已开始工作')
+    refresh()
+  } finally {
+    acting.value = false
+  }
+}
+
+async function doPause() {
+  acting.value = true
+  try {
+    await pauseIssue(issue.value.id)
+    ElMessage.success('已暂停工作')
     refresh()
   } finally {
     acting.value = false

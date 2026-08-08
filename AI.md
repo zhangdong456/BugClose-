@@ -61,6 +61,7 @@ WorkBUG\
 - **issue.seq**：项目内自增编号，事务 + (projectId, seq) 唯一索引 + 冲突重试
 - **附件**：大小上限存 settings 表（maxAttachmentSizeMb，默认 10），multer 每次请求查库即改即生效；扩展名黑名单（exe/bat/cmd/sh 等，前后端各一份，见 format.js / upload.js）
 - **状态流转**：提交→未解决；处理人点"完成"→待审核 **且自动转交给提交人**（写日志「自动转交」）；提交人审核通过→已解决 / 打回→未解决；提交人或 admin 关闭→已关闭
+- **workStatus 暂停（2026-08-08 新增）**：处理人点"开始"→进行中后，原按钮位置出现"暂停"（`POST /issues/:id/pause`，仅处理人/admin，进行中→未开始，写日志「暂停工作」），与"开始"互斥同位切换
 - **workStatus 不变式**：status ∈ 待审核/已解决/已关闭 时 workStatus 绝不能为进行中——完成/审核通过/关闭三处流转强制回未开始，Issue 模型 beforeSave 兜底
 - **指派权限（2026-07-22 收紧）**：转交/指派仅当前处理人或提交人（或 admin）可操作，接口 403 + 前端按钮隐藏；被指派对象必须是本项目成员；成员由 admin 后台管理
 - **外部配置（2026-07-26 新增）**：`server/.env` 的 `APP_NAME`（平台名，默认 BugClose，渲染浏览器标题/页头 Logo/登录页品牌名）、`SHOW_PLAN_DUE_DATES`（计划/截止日期开关，默认 true；false/0/no/off 关闭后提交/编辑/列表/详情四处全部隐藏且不再提交这两字段，存量数据保留）、`SHOW_UPDATED_TIME`（修改时间开关，默认 true；关闭后列表「修改时间」列与详情「修改时间」行隐藏）。均经免登录 `GET /api/public/config` 下发，前端启动时 `utils/appConfig.js` 拉取；**改 .env 后重启服务生效**；模板见 `server/.env.example`
@@ -93,12 +94,14 @@ WorkBUG\
 | 提交问题图片框：按钮/拖拽/多图/自由排序/Ctrl+V 粘贴 | client\src\components\issue\CreateIssueDialog.vue |
 | 详情图片画廊（缩略图+点击放大+翻页）与附件分区 | client\src\components\issue\IssueDrawer.vue |
 | 列表"处理人"列 | client\src\components\issue\IssueListPanel.vue |
+| 列表"创建人"列（2026-08-08 替换原"修改人"列）+ 严重程度/工作状态列加宽至 120 | client\src\components\issue\IssueListPanel.vue |
+| 暂停工作（进行中→未开始，原"开始"按钮位置切换） | server\src\routes\issues.js（/pause）、client\src\components\issue\IssueDrawer.vue |
 | 项目概况统计面板 | server\src\routes\projects.js（/overview）、ProjectDetail.vue |
 | 仅 admin 彻底删除问题（级联+审计日志） | server\src\routes\issues.js（DELETE /:id）、IssueDrawer.vue |
 | 仅 admin 删除项目（级联+清磁盘文件+审计日志） | server\src\routes\projects.js（DELETE /:id）、Admin.vue |
 | 仅 admin 删除员工（有业务数据拒删建议禁用） | server\src\routes\admin.js（DELETE /users/:id）、Admin.vue |
 | 老图片自动压缩（超 2 个月任务，每日任务，幂等） | server\src\imageCompress.js、models Attachment.compressed |
-| 契约自测 175 断言 + 集成冒烟 40 断言 | server\scripts\test-api.js、test-integration.js |
+| 契约自测 179 断言 + 集成冒烟 40 断言 | server\scripts\test-api.js、test-integration.js |
 
 ## 5. 待办与下一步
 
@@ -138,4 +141,4 @@ python scripts\make-upgrade-zip.py
 
 ---
 
-文档末尾时间锚点（仅供判断时效，读取时可忽略）：2026-07-26 第二轮更新；彼时契约 175/175、集成 40/40 全绿，升级包版本 v8。
+文档末尾时间锚点（仅供判断时效，读取时可忽略）：2026-08-08 更新；彼时契约 179/179、集成 40/40 全绿，升级包版本 v9。
