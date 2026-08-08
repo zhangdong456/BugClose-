@@ -1,4 +1,5 @@
 @echo off
+setlocal enabledelayedexpansion
 chcp 65001 >nul
 title 同步到 GitHub
 cd /d "%~dp0"
@@ -32,8 +33,8 @@ REM 提交信息：可手动输入，直接回车则用时间戳
 set "MSG="
 set /p MSG=请输入提交说明（直接回车使用默认时间戳）：
 if "%MSG%"=="" (
-    for /f "tokens=2 delims==" %%a in ('wmic os get localdatetime /value ^| find "="') do set DT=%%a
-    set MSG=同步更新 %DT:~0,4%-%DT:~4,2%-%DT:~6,2% %DT:~8,2%:%DT:~10,2%
+    for /f "tokens=2 delims==" %%a in ('wmic os get localdatetime /value ^| find "="') do set "DT=%%a"
+    set "MSG=同步更新 !DT:~0,4!-!DT:~4,2!-!DT:~6,2! !DT:~8,2!:!DT:~10,2!"
 )
 
 echo.
