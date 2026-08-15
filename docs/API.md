@@ -26,6 +26,7 @@
 ### POST /api/auth/login
 请求：`{ username, password }`
 响应：`{ token, user }`
+- 账户名不存在返回 401「账户名不存在」；密码错误返回 401「密码错误」（2026-08-15 拆分为具体原因，此前统一 401「用户名或密码错误」）。
 - 禁用账号返回 403「账号已被禁用」。
 
 ### GET /api/auth/me
@@ -121,8 +122,9 @@ issue 形状：
 ```
 
 ### POST /api/projects/:id/issues
-请求（JSON）：`{ title(必填≤200), type(必填), severity(必填), description(≤2000), assigneeId(可选，须为项目成员), planDate?, dueDate? }`
+请求（JSON）：`{ title(必填≤200), type(必填), severity(必填), description(≤2000), assigneeId(前端必填，须为项目成员), planDate?, dueDate? }`
 - 初始：status=未解决，workStatus=未开始，reporter=当前用户。
+- 2026-08-15 起前端新建弹窗强制选择处理人（未选则红字提示并自动切到「人员与计划」页签）；服务端保持兼容旧客户端，未强制。
 响应：`{ issue }`
 
 ### GET /api/issues/:id

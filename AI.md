@@ -71,12 +71,13 @@ WorkBUG\
 - **权限**：admin 全能；员工只看参与项目；开始工作/完成=处理人（或 admin）；审核=提交人（或 admin）；彻底删除问题/项目/员工=仅 admin
 - **老图片压缩**：任务创建超 2 个月→图片附件自动压缩约一半（>1600px 缩放 + JPEG 质量 50；无透明 PNG/BMP 转 JPEG；<100KB 跳过）；attachments.compressed 幂等标记；启动 30s 首跑 + 每 24h
 - **无站内通知**（需求方砍掉）；无自助注册；员工账号由 admin 创建
+- **登录失败提示（2026-08-15）**：后端拆分 401「账户名不存在」/ 401「密码错误」、403「账号已被禁用」；http.js 的 401 拦截器在 /login 路径必须弹 ElMessage（其他页面 401 仍是清 token 跳登录页），勿改回静默
 
 ## 4. 已完成功能清单
 
 | 功能 | 关键文件 |
 |---|---|
-| 登录/JWT/改密/首登强制改密 | server\src\routes\auth.js、client\src\views\Login.vue |
+| 登录/JWT/改密/首登强制改密；失败提示具体原因（账户名不存在/密码错误/已禁用） | server\src\routes\auth.js、client\src\views\Login.vue、client\src\api\http.js |
 | 员工管理（建号/禁用/重置密码/彻底删除） | server\src\routes\admin.js、client\src\views\Admin.vue |
 | 项目管理（建/改/归档/封面/彻底删除级联清理） | server\src\routes\projects.js、client\src\views\Projects.vue + Admin.vue |
 | 建项目自动加入创建者为成员 | server\src\routes\projects.js（POST /） |
@@ -91,7 +92,9 @@ WorkBUG\
 | 开源 README + .env.example（GitHub 玩家向，AI 不读） | README.md、server\.env.example |
 | 评论 + 操作日志 | server\src\routes\issues.js、client\src\components\issue\IssueDrawer.vue |
 | 附件上传/下载/删除（大小可配） | server\src\upload.js + routes\issues.js、settings |
-| 提交问题图片框：按钮/拖拽/多图/自由排序/Ctrl+V 粘贴 | client\src\components\issue\CreateIssueDialog.vue |
+| 提交问题图片框：按钮/拖拽/多图/自由排序/Ctrl+V 粘贴；双击图片放大原图（缩放/翻页，el-image-viewer） | client\src\components\issue\CreateIssueDialog.vue |
+| 编辑问题弹窗图片框：已上传+新排队混合列表，双击图片同样放大原图查看 | client\src\components\issue\IssueDrawer.vue |
+| 新建问题处理人必填（2026-08-15）：未选时自动切「人员与计划」页签+红字提示；仅前端约束，服务端保持兼容 | client\src\components\issue\CreateIssueDialog.vue |
 | 详情图片画廊（缩略图+点击放大+翻页）与附件分区 | client\src\components\issue\IssueDrawer.vue |
 | 列表"处理人"列 | client\src\components\issue\IssueListPanel.vue |
 | 列表"创建人"列（2026-08-08 替换原"修改人"列）+ 严重程度/工作状态列加宽至 120 | client\src\components\issue\IssueListPanel.vue |
@@ -101,7 +104,7 @@ WorkBUG\
 | 仅 admin 删除项目（级联+清磁盘文件+审计日志） | server\src\routes\projects.js（DELETE /:id）、Admin.vue |
 | 仅 admin 删除员工（有业务数据拒删建议禁用） | server\src\routes\admin.js（DELETE /users/:id）、Admin.vue |
 | 老图片自动压缩（超 2 个月任务，每日任务，幂等） | server\src\imageCompress.js、models Attachment.compressed |
-| 契约自测 179 断言 + 集成冒烟 40 断言 | server\scripts\test-api.js、test-integration.js |
+| 契约自测 180 断言 + 集成冒烟 40 断言 | server\scripts\test-api.js、test-integration.js |
 
 ## 5. 待办与下一步
 
@@ -141,4 +144,4 @@ python scripts\make-upgrade-zip.py
 
 ---
 
-文档末尾时间锚点（仅供判断时效，读取时可忽略）：2026-08-08 更新；彼时契约 179/179、集成 40/40 全绿，升级包版本 v9。
+文档末尾时间锚点（仅供判断时效，读取时可忽略）：2026-08-15 更新；彼时契约 180/180、集成 40/40 全绿，升级包版本 v10。

@@ -67,7 +67,9 @@ async function main() {
   // ---------- 认证 ----------
   console.log('[认证]');
   let r = await api('POST', '/api/auth/login', { body: { username: 'admin', password: 'wrong' } });
-  ok('错误密码登录返回 401', r.status === 401 && r.json.message);
+  ok('错误密码登录返回 401「密码错误」', r.status === 401 && r.json.message === '密码错误', r.json && r.json.message);
+  r = await api('POST', '/api/auth/login', { body: { username: 'no_such_user', password: 'whatever' } });
+  ok('账户名不存在登录返回 401「账户名不存在」', r.status === 401 && r.json.message === '账户名不存在', r.json && r.json.message);
   r = await api('POST', '/api/auth/login', { body: { username: 'admin', password: 'admin123' } });
   ok('admin 登录成功', r.status === 200 && r.json.token && r.json.user.username === 'admin');
   ok('admin mustChangePassword=true', r.json.user && r.json.user.mustChangePassword === true);

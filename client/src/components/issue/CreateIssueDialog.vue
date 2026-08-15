@@ -90,11 +90,12 @@
                     class="img-item"
                     :class="{ 'img-dragging': dragIndex === i }"
                     draggable="true"
-                    :title="img.name + '（拖拽可排序）'"
+                    :title="img.name + '（拖拽可排序，双击放大）'"
                     @dragstart="dragIndex = i"
                     @dragend="dragIndex = -1"
                     @dragover.prevent
                     @drop.prevent="onSort(i)"
+                    @dblclick="openImgViewer(i)"
                   >
                     <img :src="img.url" :alt="img.name" />
                     <el-icon class="img-rm" @click.stop="removeImage(i)"><CircleCloseFilled /></el-icon>
@@ -107,7 +108,7 @@
                     </div>
                   </el-upload>
                 </div>
-                <div class="tip">拖拽图片可调整顺序，提交后按当前顺序上传；点击框内空白处可 Ctrl+V 继续粘贴</div>
+                <div class="tip">拖拽图片可调整顺序，双击可放大查看；提交后按当前顺序上传；点击框内空白处可 Ctrl+V 继续粘贴</div>
               </template>
             </div>
           </el-form-item>
@@ -115,9 +116,9 @@
       </el-tab-pane>
 
       <el-tab-pane label="人员与计划" name="plan">
-        <el-form label-width="90px">
-          <el-form-item label="处理人">
-            <el-select v-model="form.assigneeId" clearable placeholder="选择项目成员" style="width: 280px">
+        <el-form ref="planFormRef" :model="form" :rules="rules" label-width="90px">
+          <el-form-item label="处理人" prop="assigneeId">
+            <el-select v-model="form.assigneeId" placeholder="选择项目成员（必选）" style="width: 280px">
               <el-option v-for="m in members" :key="m.id" :label="m.displayName" :value="m.id" />
             </el-select>
           </el-form-item>
@@ -147,6 +148,15 @@
       <el-button @click="onClose(false)">取消</el-button>
       <el-button type="primary" :loading="loading" @click="submit">提交</el-button>
     </template>
+
+    <teleport to="body">
+      <el-image-viewer
+        v-if="imgViewerVisible"
+        :url-list="images.map((img) => img.url)"
+        :initial-index="imgViewerIndex"
+        @close="imgViewerVisible = false"
+      />
+    </teleport>
   </el-dialog>
 </template>
 
@@ -169,10 +179,15 @@ const emit = defineEmits(['update:modelValue', 'created'])
 const reloadProject = inject('reloadProject', () => {})
 
 const formRef = ref()
+const planFormRef = ref()
 const activeTab = ref('info')
 const loading = ref(false)
 const files = ref([])
 const maxSizeMb = ref(10)
+
+// 图片放大查看器（双击图片框中的图片，原图查看 + 翻页）
+const imgViewerVisible = ref(false)
+const imgViewerIndex = ref(0)
 
 // 图片上传框：多张 + 拖拽 + 自由排序
 const images = ref([]) // { key, raw, name, url }
@@ -193,7 +208,13 @@ const form = reactive({
 const rules = {
   title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
   type: [{ required: true, message: '请选择问题类型', trigger: 'change' }],
-  severity: [{ required: true, message: '请选择严重程度', trigger: 'change' }]
+  severity: [{ required: true, message: '请选择严重程度', trigger: 'change' }],
+  assigneeId: [{ required: true, message: '必须指定处理人', trigger: 'change' }]
+}
+
+function openImgViewer(i) {
+  imgViewerIndex.value = i
+  imgViewerVisible.value = true
 }
 
 function reset() {
@@ -210,7 +231,9 @@ function reset() {
   images.value = []
   dragOver.value = false
   dragIndex.value = -1
+  imgViewerVisible.value = false
   formRef.value?.clearValidate()
+  planFormRef.value?.clearValidate()
 }
 
 function onPick(file) {
@@ -288,6 +311,13 @@ async function submit() {
     await formRef.value.validate()
   } catch {
     activeTab.value = 'info'
+    return
+  }
+  try {
+    await planFormRef.value.validate()
+  } catch {
+    // 未指定处理人：切到「人员与计划」页签并显示红色校验提示
+    activeTab.value = 'plan'
     return
   }
   loading.value = true

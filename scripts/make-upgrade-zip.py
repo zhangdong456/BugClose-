@@ -1,41 +1,42 @@
 # -*- coding: utf-8 -*-
-"""按云服务器目录结构打包本次升级内容（2026-08-08 v9，仅含本轮改动）。"""
+"""按云服务器目录结构打包本次升级内容（2026-08-15 v10，仅含本轮改动）。"""
 import os
 import zipfile
 
 ROOT = r"C:\work\AIWorkSpace\Kimi\WorkBUG"
-OUT = os.path.join(ROOT, "BugClose-升级包-2026-08-08-v9.zip")
+OUT = os.path.join(ROOT, "BugClose-升级包-2026-08-15-v10.zip")
 
 # 本轮改动文件（相对 ROOT 的路径 → zip 内路径相同，解压可直接覆盖 D:\bugtracker）
 FILES = [
-    # 后端：暂停工作接口 /pause
-    r"server\src\routes\issues.js",
+    # 后端：登录失败拆分具体原因（账户名不存在/密码错误）
+    r"server\src\routes\auth.js",
     r"server\scripts\test-api.js",
     # 前端源码（dist 另行整体打包）
-    r"client\src\api\index.js",
-    r"client\src\components\issue\IssueListPanel.vue",
+    r"client\src\api\http.js",
+    r"client\src\components\issue\CreateIssueDialog.vue",
     r"client\src\components\issue\IssueDrawer.vue",
     # 文档
     r"docs\API.md",
     r"docs\功能测试报告.md",
     r"AI.md",
+    r"PRD.md",
+    r"README.md",
 ]
 
 # 本轮无新增 npm 依赖，不打 node_modules
 NODE_MODULES_DIRS = []
 
 README = """============================================================
- BugClose 缺陷管理平台 · 升级包 v9（2026-08-08，仅含本轮改动）
+ BugClose 缺陷管理平台 · 升级包 v10（2026-08-15，仅含本轮改动）
 ============================================================
 
 【本次升级内容】
-1. 任务列表「严重程度」「工作状态」列加宽，表头文字与排序箭头
-   恢复同一排显示。
-2. 任务列表去掉「修改人」列，原位置改为「创建人」列（显示提交人）。
-3. 新增「暂停工作」：分配给我的任务点「开始」进入进行中后，原
-   「开始工作」按钮位置变为「暂停工作」，点击可将工作状态从
-   进行中改回未开始（仅当前处理人或 admin 可操作，写操作日志
-   「暂停工作」）。
+1. 登录失败明确提示原因：账户名不存在 / 密码错误 / 账号已被禁用，
+   登录页直接弹出错误信息（此前密码错误时页面无任何提示）。
+2. 新建问题必须指定处理人：未选择时无法提交，自动切到
+   「人员与计划」页签并在处理人下拉下方显示红色提示。
+3. 新建/编辑问题弹窗的图片框中，双击任意图片弹出大图查看器，
+   按原图查看并支持缩放、旋转、左右翻页，提交前可二次确认图片。
 
 【升级步骤】（在阿里云 Windows 服务器上操作）
 1. 停止后端服务：管理员 cmd 执行
@@ -48,18 +49,19 @@ README = """============================================================
    状态为 SERVICE_RUNNING（若显示 SERVICE_PAUSED，先执行
    sc.exe continue BugTrackerApp 或 taskkill /F /IM node.exe 后再启动）。
 5. 浏览器强制刷新（Ctrl+F5）验证：
-   - 列表「严重程度」「工作状态」表头文字与排序箭头同排；
-   - 列表显示「创建人」列（不再有「修改人」列）；
-   - 分配给我的任务点「开始工作」后，按钮位置出现「暂停工作」，
-     点击后工作状态回到未开始。
+   - 用错误密码登录，页面弹出「密码错误」；用不存在的账户登录，
+     弹出「账户名不存在」；
+   - 新建问题不选处理人点提交，自动切到「人员与计划」页签并出现
+     红色「必须指定处理人」提示；
+   - 新建/编辑问题弹窗里双击图片，弹出大图查看器，可缩放、翻页。
 
 【包含文件】
-server\\src\\routes\\issues.js    （新增 POST /issues/:id/pause）
-server\\scripts\\test-api.js      （契约自测 179 断言）
+server\\src\\routes\\auth.js      （登录失败拆分具体原因）
+server\\scripts\\test-api.js      （契约自测 180 断言）
 client\\dist\\                    （前端构建产物，整体覆盖）
-client\\src\\（api\\index.js / IssueListPanel.vue / IssueDrawer.vue）
+client\\src\\（api\\http.js / CreateIssueDialog.vue / IssueDrawer.vue）
 docs\\API.md / docs\\功能测试报告.md
-AI.md
+AI.md / PRD.md / README.md
 """
 
 count = 0

@@ -281,11 +281,12 @@
                   class="img-item"
                   :class="{ 'img-dragging': editDragIndex === i }"
                   draggable="true"
-                  :title="img.name + '（拖拽可排序）'"
+                  :title="img.name + '（拖拽可排序，双击放大）'"
                   @dragstart="editDragIndex = i"
                   @dragend="editDragIndex = -1"
                   @dragover.prevent
                   @drop.prevent="onEditSort(i)"
+                  @dblclick="openEditImgViewer(i)"
                 >
                   <img :src="img.url" :alt="img.name" />
                   <el-popconfirm
@@ -307,7 +308,7 @@
                   </div>
                 </el-upload>
               </div>
-              <div class="tip">已上传图片可直接拖拽重排、删除；新图片点「保存」后按当前顺序上传；点击框内空白处可 Ctrl+V 继续粘贴</div>
+              <div class="tip">已上传图片可直接拖拽重排、删除；双击可放大查看；新图片点「保存」后按当前顺序上传；点击框内空白处可 Ctrl+V 继续粘贴</div>
             </template>
           </div>
         </el-form-item>
@@ -316,6 +317,15 @@
         <el-button @click="editVisible = false">取消</el-button>
         <el-button type="primary" :loading="acting" @click="doEdit">保存</el-button>
       </template>
+
+      <teleport to="body">
+        <el-image-viewer
+          v-if="editImgViewerVisible"
+          :url-list="editImageItems.map((img) => img.url)"
+          :initial-index="editImgViewerIndex"
+          @close="editImgViewerVisible = false"
+        />
+      </teleport>
     </el-dialog>
   </el-drawer>
 </template>
@@ -380,6 +390,14 @@ const editImageItems = ref([])
 const editDragOver = ref(false)
 const editDragIndex = ref(-1)
 let editImgKey = 0
+
+// 编辑弹窗图片放大查看器（双击图片，原图查看 + 翻页）
+const editImgViewerVisible = ref(false)
+const editImgViewerIndex = ref(0)
+function openEditImgViewer(i) {
+  editImgViewerIndex.value = i
+  editImgViewerVisible.value = true
+}
 
 // 附件大小上限：优先取后台配置，保证任意入口打开的抽屉都一致
 const localMaxSizeMb = ref(props.maxSizeMb)
@@ -564,6 +582,7 @@ function openEdit() {
   }))
   editDragOver.value = false
   editDragIndex.value = -1
+  editImgViewerVisible.value = false
   editVisible.value = true
 }
 

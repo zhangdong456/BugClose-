@@ -13,8 +13,9 @@ router.post('/login', async (req, res) => {
   const { username, password } = req.body || {};
   if (!username || !password) return res.status(400).json({ message: '用户名和密码不能为空' });
   const user = await User.findOne({ where: { username } });
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-    return res.status(401).json({ message: '用户名或密码错误' });
+  if (!user) return res.status(401).json({ message: '账户名不存在' });
+  if (!(await bcrypt.compare(password, user.passwordHash))) {
+    return res.status(401).json({ message: '密码错误' });
   }
   if (user.status === '禁用') return res.status(403).json({ message: '账号已被禁用' });
   const token = jwt.sign({ id: user.id, role: user.role }, config.jwtSecret, { expiresIn: config.jwtExpiresIn });

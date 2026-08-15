@@ -24,6 +24,9 @@ http.interceptors.response.use(
       localStorage.removeItem('user')
       if (window.location.pathname !== '/login') {
         window.location.href = '/login'
+      } else {
+        // 登录页自身的 401（账户名不存在/密码错误）必须提示，否则用户看不到失败原因
+        ElMessage.error(message)
       }
       return Promise.reject(error)
     }
