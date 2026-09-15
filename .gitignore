@@ -24,6 +24,8 @@ build/
 # 忽略特定文件
 config.ini
 secrets.json
+tmp_deps.txt
+tmp_*.txt
 
 # 忽略某个目录下除特定文件外的所有内容
 temp/*
