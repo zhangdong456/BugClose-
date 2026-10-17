@@ -64,6 +64,7 @@ export const reviewIssue = (id, approved, comment) =>
 export const assignIssue = (id, assigneeId) =>
   http.post(`/issues/${id}/assign`, { assigneeId })
 export const closeIssue = (id) => http.post(`/issues/${id}/close`)
+export const reopenIssue = (id) => http.post(`/issues/${id}/reopen`)
 export const deleteIssue = (id) => http.delete(`/issues/${id}`)
 
 // 附件

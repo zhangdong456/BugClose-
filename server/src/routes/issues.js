@@ -202,7 +202,7 @@ router.get('/issues/:id', async (req, res) => {
   const logs = await IssueLog.findAll({
     where: { issueId: issue.id },
     include: [{ model: User, as: 'user', attributes: ['displayName'] }],
-    order: [['id', 'ASC']],
+    order: [['id', 'DESC']],
   });
   const attachments = await Attachment.findAll({
     where: { issueId: issue.id },
@@ -419,6 +419,24 @@ router.post('/issues/:id/close', async (req, res) => {
   issue.updatedBy = req.user.id;
   await issue.save();
   await writeLog(issue.id, req.user.id, '关闭问题', `关闭问题 #${issue.seq}`);
+  const full = await loadIssue(issue.id);
+  res.json({ issue: toIssueJson(full) });
+});
+
+// POST /api/issues/:id/reopen（提交人或 admin，且 status=已关闭）
+router.post('/issues/:id/reopen', async (req, res) => {
+  const issue = await loadIssue(req.params.id);
+  if (!issue) return res.status(404).json({ message: '问题不存在' });
+  if (!(await checkIssueAccess(req, res, issue))) return;
+  if (req.user.role !== 'admin' && issue.reporterId !== req.user.id) {
+    return res.status(403).json({ message: '只有提交人或管理员可以重新开启问题' });
+  }
+  if (issue.status !== '已关闭') return res.status(400).json({ message: '只有已关闭的问题才能重新开启' });
+  issue.status = '未解决';
+  issue.workStatus = '未开始';
+  issue.updatedBy = req.user.id;
+  await issue.save();
+  await writeLog(issue.id, req.user.id, '重新开启', `重新开启问题 #${issue.seq}`);
   const full = await loadIssue(issue.id);
   res.json({ issue: toIssueJson(full) });
 });

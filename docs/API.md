@@ -138,6 +138,7 @@ issue 形状：
 }
 ```
 - `attachments[].url` 形如 `/uploads/xxx`，图片前端可直接 `<img>` 预览。
+- `logs` 按 `id DESC` 返回，最新操作在最上方；同一时间产生的日志也按新增顺序倒序展示。评论仍按 `id ASC` 返回。
 
 ### PUT /api/issues/:id
 - 权限：提交人 / 处理人 / admin。
@@ -176,6 +177,11 @@ issue 形状：
 ### POST /api/issues/:id/close
 - 仅提交人或 admin，且 status≠已关闭。status→已关闭，workStatus→未开始（进行中的任务被关闭时同样强制）。
 响应：`{ issue }`，日志「关闭问题」。
+
+### POST /api/issues/:id/reopen
+- 仅提交人（创建者）或 admin，且 status=已关闭；仍需具有项目访问权限。其他成员（包括处理人）返回 403，非已关闭状态返回 400。
+- status→未解决，workStatus→未开始，保留原处理人及任务内容，更新修改人；重新进入活动问题和相应处理人的待办，可继续编辑、指派及处理。
+响应：`{ issue }`，日志「重新开启」。
 
 ### DELETE /api/issues/:id（仅 admin，2026-07-19 新增）
 - 彻底删除问题，不可恢复：评论、日志、附件记录随事务一并删除，附件文件从磁盘清除；另写一条全局审计日志「删除问题」（含编号与标题）。

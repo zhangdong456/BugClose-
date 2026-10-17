@@ -32,6 +32,9 @@
             <el-button v-if="canClose" size="small" type="info" plain :icon="FolderChecked" @click="doClose">
               关闭
             </el-button>
+            <el-button v-if="canReopen" size="small" type="primary" plain :icon="RefreshLeft" :loading="acting" @click="doReopen">
+              重新开启
+            </el-button>
             <el-button v-if="canEdit" size="small" text type="primary" :icon="EditPen" @click="openEdit">编辑</el-button>
             <el-button v-if="isAdmin" size="small" type="danger" plain :icon="Delete" @click="doDelete">删除</el-button>
           </div>
@@ -343,7 +346,7 @@ import WorkStatusTag from '../WorkStatusTag.vue'
 import TypeTag from '../TypeTag.vue'
 import {
   getIssue, updateIssue, addComment, startIssue, pauseIssue, completeIssue,
-  reviewIssue, assignIssue, closeIssue, deleteIssue, uploadAttachments, deleteAttachment,
+  reviewIssue, assignIssue, closeIssue, reopenIssue, deleteIssue, uploadAttachments, deleteAttachment,
   updateAttachmentOrder, getSettings
 } from '../../api'
 import http from '../../api/http'
@@ -434,6 +437,9 @@ const canReview = computed(
 )
 const canClose = computed(
   () => issue.value && (isReporter.value || isAdmin.value) && issue.value.status !== '已关闭'
+)
+const canReopen = computed(
+  () => issue.value && (isReporter.value || isAdmin.value) && issue.value.status === '已关闭'
 )
 const canEdit = computed(() => issue.value && (isReporter.value || isAssignee.value || isAdmin.value))
 
@@ -529,6 +535,17 @@ async function doClose() {
   try {
     await closeIssue(issue.value.id)
     ElMessage.success('问题已关闭')
+    refresh()
+  } finally {
+    acting.value = false
+  }
+}
+
+async function doReopen() {
+  acting.value = true
+  try {
+    await reopenIssue(issue.value.id)
+    ElMessage.success('问题已重新开启，可继续编辑和指派')
     refresh()
   } finally {
     acting.value = false

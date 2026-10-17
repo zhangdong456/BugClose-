@@ -278,6 +278,7 @@ async function main() {
   r = await api('GET', `/api/issues/${issue1.id}`, { token: tokA });
   const detail = r.json;
   ok('详情包含 projectName/comments/logs/attachments', r.status === 200 && detail.issue.projectName === '订单系统' && detail.comments.length === 1 && detail.attachments.length === 2);
+  ok('操作日志最新记录在最上方', detail.logs.length > 1 && detail.logs[0].action === '评论' && detail.logs.every((log, i, logs) => i === 0 || logs[i - 1].id > log.id));
   const actions = (detail.logs || []).map((l) => l.action + (l.detail ? `:${l.detail}` : ''));
   const needLogs = ['创建问题', '上传附件:上传附件 2 个', '开始工作', '暂停工作', '转交:转交给 张三', '完成，提交审核', '自动转交', '审核打回', '审核通过', '关闭问题', '评论'];
   ok('日志完整记录全部操作', needLogs.every((n) => actions.some((a) => a.startsWith(n))), JSON.stringify(actions));
@@ -478,6 +479,47 @@ async function main() {
   ok('进行中直接关闭 → 已关闭且 workStatus 回未开始', r.status === 200 && r.json.issue.status === '已关闭' && r.json.issue.workStatus === '未开始');
   r = await api('GET', `/api/projects/${proj3.id}`, { token: tokB });
   ok('j5 已关闭不计入角标 B=1', r.json.project.assignedToMeCount === 1);
+
+  // ---------- 已关闭任务重新开启 ----------
+  console.log('[重新开启]');
+  r = await api('POST', `/api/issues/${j5.id}/reopen`);
+  ok('未登录重开返回 401', r.status === 401);
+  r = await api('POST', '/api/issues/999999/reopen', { token: admin });
+  ok('重开不存在的问题返回 404', r.status === 404);
+  r = await api('POST', `/api/issues/${j5.id}/reopen`, { token: tokC });
+  ok('非项目成员重开返回 403', r.status === 403);
+  r = await api('POST', `/api/issues/${j5.id}/reopen`, { token: tokB });
+  ok('处理人非创建者重开返回 403', r.status === 403);
+  await api('POST', `/api/projects/${proj3.id}/members`, { token: admin, body: { userId: userC.id } });
+  r = await api('POST', `/api/issues/${j5.id}/reopen`, { token: tokC });
+  ok('普通项目成员重开返回 403', r.status === 403);
+  await api('DELETE', `/api/projects/${proj3.id}/members/${userC.id}`, { token: admin });
+  r = await api('POST', `/api/issues/${j5.id}/reopen`, { token: tokA });
+  ok('创建者重开 → 未解决、未开始，保留原处理人', r.status === 200 && r.json.issue.status === '未解决' && r.json.issue.workStatus === '未开始' && r.json.issue.assigneeId === userB.id && r.json.issue.reporterId === userA.id && r.json.issue.updatedByName === '张三');
+  r = await api('GET', `/api/issues/${j5.id}`, { token: tokA });
+  ok('重开日志位于顶部，保留关闭历史', r.status === 200 && r.json.logs[0].action === '重新开启' && r.json.logs[0].displayName === '张三' && r.json.logs.some((log) => log.action === '关闭问题'));
+  r = await api('GET', `/api/projects/${proj3.id}/issues?view=todo`, { token: tokB });
+  ok('重开任务重新进入原处理人的待办', r.status === 200 && r.json.list.some((item) => item.id === j5.id));
+  r = await api('GET', `/api/projects/${proj3.id}`, { token: tokB });
+  ok('重开后处理人待办角标 B=2', r.status === 200 && r.json.project.assignedToMeCount === 2);
+  r = await api('POST', `/api/issues/${j5.id}/reopen`, { token: tokA });
+  ok('未解决任务不能重复重开', r.status === 400);
+  r = await api('PUT', `/api/issues/${j5.id}`, { token: tokA, body: { title: '重开后补充的问题', description: '需要再次处理' } });
+  ok('创建者重开后可以编辑', r.status === 200 && r.json.issue.title === '重开后补充的问题' && r.json.issue.description === '需要再次处理');
+  r = await api('POST', `/api/issues/${j5.id}/assign`, { token: tokA, body: { assigneeId: userA.id } });
+  ok('创建者重开后可以重新指派', r.status === 200 && r.json.issue.assigneeId === userA.id);
+  r = await api('POST', `/api/issues/${j5.id}/start`, { token: tokA });
+  ok('重开并指派后可以开始工作', r.status === 200 && r.json.issue.workStatus === '进行中');
+  await api('POST', `/api/issues/${j5.id}/complete`, { token: tokA });
+  r = await api('POST', `/api/issues/${j5.id}/reopen`, { token: tokA });
+  ok('待审核任务不能重开', r.status === 400);
+  await api('POST', `/api/issues/${j5.id}/review`, { token: tokA, body: { approved: true } });
+  r = await api('POST', `/api/issues/${j5.id}/reopen`, { token: tokA });
+  ok('已解决任务不能重开', r.status === 400);
+  await api('POST', `/api/issues/${j5.id}/close`, { token: tokA });
+  r = await api('POST', `/api/issues/${j5.id}/reopen`, { token: admin });
+  ok('管理员可以重开其他人创建的已关闭任务', r.status === 200 && r.json.issue.status === '未解决' && r.json.issue.workStatus === '未开始');
+  await api('POST', `/api/issues/${j5.id}/close`, { token: tokA });
 
   // ---------- 彻底删除问题（仅 admin） ----------
   console.log('[彻底删除]');
