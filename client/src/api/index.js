@@ -67,13 +67,26 @@ export const closeIssue = (id) => http.post(`/issues/${id}/close`)
 export const reopenIssue = (id) => http.post(`/issues/${id}/reopen`)
 export const deleteIssue = (id) => http.delete(`/issues/${id}`)
 
-// 附件
-export const uploadAttachments = (issueId, files) => {
-  const fd = new FormData()
-  files.forEach((f) => fd.append('files', f))
-  return http.post(`/issues/${issueId}/attachments`, fd, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  })
+// 附件（超过 20 个时按后端单次上限分批顺序上传，保持文件顺序）
+export const uploadAttachments = async (issueId, files) => {
+  const BATCH = 20
+  if (files.length <= BATCH) {
+    const fd = new FormData()
+    files.forEach((f) => fd.append('files', f))
+    return http.post(`/issues/${issueId}/attachments`, fd, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  }
+  const all = []
+  for (let i = 0; i < files.length; i += BATCH) {
+    const fd = new FormData()
+    files.slice(i, i + BATCH).forEach((f) => fd.append('files', f))
+    const res = await http.post(`/issues/${issueId}/attachments`, fd, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    if (res && Array.isArray(res.attachments)) all.push(...res.attachments)
+  }
+  return { attachments: all }
 }
 export const deleteAttachment = (id) => http.delete(`/attachments/${id}`)
 export const updateAttachmentOrder = (issueId, ids) =>

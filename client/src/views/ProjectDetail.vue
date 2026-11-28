@@ -62,19 +62,21 @@
 
         <OverviewPanel
           v-if="activeMenu === 'overview' && project"
+          :key="projectId"
           ref="overviewRef"
           :project-id="projectId"
           :members="members"
         />
         <IssueListPanel
-          v-else-if="['all', 'todo', 'assigned', 'reported', 'active'].includes(activeMenu)"
-          :key="activeMenu"
+          v-else-if="project && ['all', 'todo', 'assigned', 'reported', 'active'].includes(activeMenu)"
+          :key="`${projectId}-${activeMenu}`"
           :project-id="projectId"
           :view="activeMenu"
           :members="members"
         />
         <MembersPanel
-          v-else-if="activeMenu === 'members'"
+          v-else-if="project && activeMenu === 'members'"
+          :key="projectId"
           :project-id="projectId"
           :members="members"
           @changed="loadProject"
@@ -85,7 +87,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, provide, ref } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   DataAnalysis, Files, AlarmClock, User, EditPen, UserFilled, Warning
@@ -101,7 +103,7 @@ import { coverColor, coverInitial } from '../utils/format'
 const route = useRoute()
 const auth = useAuthStore()
 
-const projectId = route.params.id
+const projectId = computed(() => route.params.id)
 const project = ref(null)
 const members = ref([])
 const activeMenu = ref('overview')
@@ -128,10 +130,20 @@ const crumbs = computed(() => [
 ])
 
 async function loadProject() {
-  const data = await getProject(projectId)
+  const id = projectId.value
+  if (!id) return
+  const data = await getProject(id)
+  if (projectId.value !== id) return
   project.value = data.project
   members.value = data.members || []
 }
+
+watch(projectId, () => {
+  project.value = null
+  members.value = []
+  activeMenu.value = 'overview'
+  loadProject().catch(() => {})
+})
 
 // 供子组件（抽屉/新建弹窗）在 新建/指派/转交 后刷新角标数字
 provide('reloadProject', loadProject)

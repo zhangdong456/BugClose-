@@ -1,7 +1,7 @@
-const express = require('express');
 const config = require('../config');
+const { createRouter } = require('../middleware/asyncHandler');
 
-const router = express.Router();
+const router = createRouter();
 
 // GET /api/public/config（免登录）：前端运行时读取的外部配置
 // appName / showPlanDueDates / showUpdatedTime 均来自 server/.env，改后重启服务生效

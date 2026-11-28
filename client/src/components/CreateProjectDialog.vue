@@ -6,6 +6,7 @@
     :close-on-click-modal="false"
     @update:model-value="$emit('update:modelValue', $event)"
     @open="reset"
+    @closed="revokePickedPreview"
   >
     <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
       <el-form-item label="项目名称" prop="name">
@@ -51,7 +52,7 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onUnmounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Upload } from '@element-plus/icons-vue'
 import { createProject, updateProject } from '../api'
@@ -77,12 +78,19 @@ const previewStyle = computed(() =>
   previewUrl.value ? {} : { background: coverColor(form.name || props.project?.name) }
 )
 
+function revokePickedPreview() {
+  if (pickedPreview.value) {
+    URL.revokeObjectURL(pickedPreview.value)
+    pickedPreview.value = ''
+  }
+}
+
 function reset() {
   form.name = props.project?.name || ''
   form.description = props.project?.description || ''
   form.coverFile = null
   form.status = props.project?.status || '正常'
-  pickedPreview.value = ''
+  revokePickedPreview()
   formRef.value?.clearValidate()
 }
 
@@ -98,8 +106,11 @@ function onPick(file) {
     return
   }
   form.coverFile = raw
+  revokePickedPreview()
   pickedPreview.value = URL.createObjectURL(raw)
 }
+
+onUnmounted(revokePickedPreview)
 
 async function submit() {
   await formRef.value.validate()

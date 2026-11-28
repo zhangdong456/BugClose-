@@ -10,7 +10,7 @@
           <el-option v-for="s in STATUS_TYPES" :key="s" :label="s" :value="s" />
         </el-select>
         <el-select v-model="filters.severity" placeholder="严重程度：全部" clearable style="width: 130px" @change="reload">
-          <el-option v-for="s in SEVERITY_TYPES" :key="s" :label="s" :value="s" />
+          <el-option v-for="s in SEVERITY_TYPES" :key="s" :label="severityLabel(s)" :value="s" />
         </el-select>
         <el-select v-model="filters.workStatus" placeholder="工作状态：全部" clearable style="width: 130px" @change="reload">
           <el-option v-for="s in WORK_STATUS_TYPES" :key="s" :label="s" :value="s" />
@@ -118,6 +118,7 @@
       v-model="createVisible"
       :project-id="projectId"
       :members="members"
+      :max-size-mb="maxSizeMb"
       @created="load"
     />
 
@@ -143,7 +144,7 @@ import IssueDrawer from './IssueDrawer.vue'
 import { listIssues, getSettings } from '../../api'
 import { appConfig } from '../../utils/appConfig'
 import {
-  STATUS_TYPES, SEVERITY_TYPES, WORK_STATUS_TYPES, ISSUE_TYPES,
+  STATUS_TYPES, SEVERITY_TYPES, severityLabel, WORK_STATUS_TYPES, ISSUE_TYPES,
   formatDate, formatDateTime
 } from '../../utils/format'
 
@@ -176,7 +177,12 @@ const filters = reactive({
 // 列排序：prop 即后端 sortBy 白名单键，order 映射 asc/desc；取消排序回默认编号倒序
 const sort = reactive({ by: null, order: null })
 
+// 请求序号防竞态：快速筛选/翻页时丢弃先发后至的旧响应
+let loadSeq = 0
+
 async function load() {
+  if (!props.projectId) return
+  const seq = ++loadSeq
   loading.value = true
   try {
     const data = await listIssues(props.projectId, {
@@ -193,10 +199,11 @@ async function load() {
       sortBy: sort.by || undefined,
       sortOrder: sort.order || undefined
     })
+    if (seq !== loadSeq) return
     rows.value = data.list || []
     total.value = data.total || 0
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -216,7 +223,7 @@ function openDetail(row) {
   drawerVisible.value = true
 }
 
-watch(() => props.view, reload)
+watch(() => [props.projectId, props.view], reload)
 
 onMounted(async () => {
   load()

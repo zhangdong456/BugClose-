@@ -51,7 +51,12 @@ function coverUpload(req, res, next) {
 
 // 附件上传：字段名 files，多文件；大小上限动态读 settings 表（每次请求查库，改配置立即生效）
 async function attachmentUpload(req, res, next) {
-  const mb = await getMaxAttachmentSizeMb();
+  let mb;
+  try {
+    mb = await getMaxAttachmentSizeMb();
+  } catch (err) {
+    return next(err);
+  }
   const upload = multer({
     storage,
     limits: { fileSize: mb * 1024 * 1024 },
@@ -66,6 +71,9 @@ async function attachmentUpload(req, res, next) {
     if (err && req.files) req.files.forEach((f) => fs.promises.unlink(f.path).catch(() => {}));
     if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
       return res.status(400).json({ message: `附件大小超过限制（当前上限 ${mb} MB）` });
+    }
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_UNEXPECTED_FILE') {
+      return res.status(400).json({ message: '单次最多上传 20 个文件' });
     }
     if (err && String(err.message).startsWith('BLOCKED_EXT:')) {
       return res.status(400).json({ message: `禁止上传 ${err.message.slice(12)} 类型的文件` });

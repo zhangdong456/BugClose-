@@ -3,7 +3,7 @@ const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const config = require('./config');
-const { sequelize } = require('./models');
+const { sequelize, ensureIndexes } = require('./models');
 const { ensureSeed } = require('./seed');
 const { uploadsDir } = require('./upload');
 
@@ -20,8 +20,9 @@ async function main() {
   await sequelize.authenticate();
   console.log(`[db] MySQL 连接成功 ${config.db.host}:${config.db.port}/${config.db.name}`);
 
-  // 2. 建表
+  // 2. 建表 & 幂等补建缺失的性能索引（不改表结构列，不触碰任何存量数据）
   await sequelize.sync();
+  await ensureIndexes();
   console.log('[db] 数据表同步完成');
 
   // 3. 种子数据（admin / 默认 settings）
@@ -43,8 +44,16 @@ async function main() {
   // API 404
   app.use('/api', (req, res) => res.status(404).json({ message: '接口不存在' }));
 
-  // 附件静态目录（不设 index）
-  app.use('/uploads', express.static(uploadsDir, { index: false }));
+  // 附件静态目录（不设 index，加安全响应头防上传 HTML/SVG 直接打开执行脚本）
+  app.use('/uploads', (req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (/\.(html?|xhtml)$/i.test(req.path)) {
+      res.setHeader('Content-Disposition', 'attachment');
+    } else if (/\.(svg|xml)$/i.test(req.path)) {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    }
+    next();
+  }, express.static(uploadsDir, { index: false }));
 
   // 前端构建产物托管 + SPA fallback（dist 不存在时跳过）
   const clientDist = path.join(__dirname, '..', '..', 'client', 'dist');
@@ -64,7 +73,7 @@ async function main() {
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     console.error('[error]', err);
-    if (res.headersSent) return;
+    if (res.headersSent) return next(err);
     res.status(err.status || 500).json({ message: err.expose ? err.message : '服务器内部错误' });
   });
 

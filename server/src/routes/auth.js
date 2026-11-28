@@ -1,17 +1,19 @@
-const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { User, toPublicUser } = require('../models');
 const { auth } = require('../middleware/auth');
+const { createRouter } = require('../middleware/asyncHandler');
 const { writeLog } = require('../middleware/log');
 
-const router = express.Router();
+const router = createRouter();
 
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
   const { username, password } = req.body || {};
-  if (!username || !password) return res.status(400).json({ message: '用户名和密码不能为空' });
+  if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
+    return res.status(400).json({ message: '用户名和密码不能为空' });
+  }
   const user = await User.findOne({ where: { username } });
   if (!user) return res.status(401).json({ message: '账户名不存在' });
   if (!(await bcrypt.compare(password, user.passwordHash))) {
@@ -31,8 +33,10 @@ router.get('/me', auth, (req, res) => {
 // POST /api/auth/change-password
 router.post('/change-password', auth, async (req, res) => {
   const { oldPassword, newPassword } = req.body || {};
-  if (!oldPassword || !newPassword) return res.status(400).json({ message: '旧密码和新密码不能为空' });
-  if (String(newPassword).length < 6) return res.status(400).json({ message: '新密码长度不能少于 6 位' });
+  if (typeof oldPassword !== 'string' || typeof newPassword !== 'string' || !oldPassword || !newPassword) {
+    return res.status(400).json({ message: '旧密码和新密码不能为空' });
+  }
+  if (newPassword.length < 6) return res.status(400).json({ message: '新密码长度不能少于 6 位' });
   if (!(await bcrypt.compare(oldPassword, req.user.passwordHash))) {
     return res.status(400).json({ message: '旧密码错误' });
   }

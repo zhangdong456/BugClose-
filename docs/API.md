@@ -5,7 +5,7 @@
 - 错误格式统一：`{ "message": "中文错误描述" }`，HTTP 状态码 400/401/403/404/500
 - 所有枚举字段直接存中文值：
   - `status`: `未解决` / `待审核` / `已解决` / `已关闭`
-  - `severity`: `普通` / `紧急` / `严重`
+  - `severity`: `普通` / `紧急` / `严重`（数据库与接口保持原枚举值不变确保存量数据零迁移风险；前端展示文本统一映射为 `低` / `中` / `高`，新建默认「中」即 `紧急`，接口省略 `severity` 时亦默认 `紧急`）
   - `workStatus`: `未开始` / `进行中`
   - 不变式（2026-07-19 起强制）：status ∈ 待审核/已解决/已关闭 时，workStatus 必为 `未开始`（模型层 beforeSave 兜底保证）
   - `type`: `缺陷` / `任务` / `提案`（2026-07-21 由 `需求` 更名；数据库 ENUM 需执行 scripts\云服务器\迁移-问题类型需求改提案.bat 一次性迁移）
@@ -122,8 +122,9 @@ issue 形状：
 ```
 
 ### POST /api/projects/:id/issues
-请求（JSON）：`{ title(必填≤200), type(必填), severity(必填), description(≤2000), assigneeId(前端必填，须为项目成员), planDate?, dueDate? }`
+请求（JSON）：`{ title(必填≤200), type(必填), severity?(默认 紧急，前端展示为「中」), description(≤2000), assigneeId(前端必填，须为项目成员), planDate?, dueDate? }`
 - 初始：status=未解决，workStatus=未开始，reporter=当前用户。
+- `planDate`/`dueDate` 如提供须为合法 `YYYY-MM-DD` 日期，否则返回 400。
 - 2026-08-15 起前端新建弹窗强制选择处理人（未选则红字提示并自动切到「人员与计划」页签）；服务端保持兼容旧客户端，未强制。
 响应：`{ issue }`
 
@@ -134,7 +135,7 @@ issue 形状：
   "issue": { "...同上", "projectName" },
   "comments": [{ "id", "userId", "displayName", "content", "createdAt" }],
   "logs": [{ "id", "displayName", "action", "detail", "createdAt" }],
-  "attachments": [{ "id", "filename", "size", "mime", "url", "sort", "uploadedByName", "createdAt" }]  // 按 sort ASC, id ASC 返回
+  "attachments": [{ "id", "filename", "size", "mime", "url", "sort", "uploadedBy", "uploadedByName", "createdAt" }]  // 按 sort ASC, id ASC 返回
 }
 ```
 - `attachments[].url` 形如 `/uploads/xxx`，图片前端可直接 `<img>` 预览。
@@ -150,7 +151,7 @@ issue 形状：
 响应：`{ comment }`，写日志「评论」。
 
 ### POST /api/issues/:id/start
-- 仅当前处理人（或 admin）。workStatus 未开始→进行中；其他情况 400。
+- 仅当前处理人（或 admin），且 `status=未解决`、`workStatus=未开始`。workStatus 未开始→进行中；其他情况 400。
 响应：`{ issue }`，日志「开始工作」。
 
 ### POST /api/issues/:id/pause
@@ -208,7 +209,7 @@ issue 形状：
 - 项目成员可下载；图片可直接浏览，其他类型 Content-Disposition: attachment。
 
 ### DELETE /api/attachments/:id
-- 上传者或 admin。响应 `{ message: "ok" }`。
+- 上传者（且具项目访问权限）或 admin。响应 `{ message: "ok" }`。
 
 ### 老图片自动压缩（服务端定时任务，2026-07-22 新增）
 - 非接口，无前端入口：服务启动 30 秒后首跑，之后每 24 小时自动执行一次。

@@ -152,6 +152,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (debounceTimer) clearTimeout(debounceTimer)
   if (badgeTimer) clearInterval(badgeTimer)
 })
 </script>

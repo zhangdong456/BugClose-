@@ -1,9 +1,9 @@
-const express = require('express');
 const { auth, adminOnly } = require('../middleware/auth');
+const { createRouter } = require('../middleware/asyncHandler');
 const { getMaxAttachmentSizeMb, setSetting } = require('../models');
 const { writeLog } = require('../middleware/log');
 
-const router = express.Router();
+const router = createRouter();
 router.use(auth);
 
 // GET /api/settings（任何登录用户）

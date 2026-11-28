@@ -28,15 +28,15 @@
       <!-- 严重程度 + 成员 -->
       <div class="stat-row sub">
         <div class="stat-card small" style="background: linear-gradient(135deg, #4d8fd6, #74aae4)">
-          <span class="stat-title">普通</span>
+          <span class="stat-title">低</span>
           <span class="stat-value">{{ overview.severity?.['普通'] ?? 0 }}</span>
         </div>
         <div class="stat-card small" style="background: linear-gradient(135deg, #f0922f, #f6b25e)">
-          <span class="stat-title">紧急</span>
+          <span class="stat-title">中</span>
           <span class="stat-value">{{ overview.severity?.['紧急'] ?? 0 }}</span>
         </div>
         <div class="stat-card small" style="background: linear-gradient(135deg, #d84a3f, #e86e64)">
-          <span class="stat-title">严重</span>
+          <span class="stat-title">高</span>
           <span class="stat-value">{{ overview.severity?.['严重'] ?? 0 }}</span>
         </div>
         <div class="stat-card small" style="background: linear-gradient(135deg, #7c5cfc, #9c85fd)">
@@ -72,7 +72,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import StatusTag from '../StatusTag.vue'
 import SeverityTag from '../SeverityTag.vue'
 import TypeTag from '../TypeTag.vue'
@@ -90,12 +90,18 @@ const loading = ref(false)
 const drawerVisible = ref(false)
 const activeIssueId = ref(null)
 
+let loadSeq = 0
+
 async function load() {
+  if (!props.projectId) return
+  const seq = ++loadSeq
   loading.value = true
   try {
-    overview.value = await getProjectOverview(props.projectId)
+    const data = await getProjectOverview(props.projectId)
+    if (seq !== loadSeq) return
+    overview.value = data
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -104,6 +110,7 @@ function openIssue(it) {
   drawerVisible.value = true
 }
 
+watch(() => props.projectId, load)
 defineExpose({ reload: load })
 onMounted(load)
 </script>

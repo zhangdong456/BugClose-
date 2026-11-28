@@ -1,6 +1,10 @@
 // 枚举与展示工具
 export const STATUS_TYPES = ['未解决', '待审核', '已解决', '已关闭']
+// 严重程度底层枚举沿用数据库原值（普通/紧急/严重）保证存量数据零风险，展示文本映射为「低/中/高」，默认「中」（紧急）
 export const SEVERITY_TYPES = ['普通', '紧急', '严重']
+export const SEVERITY_DEFAULT = '紧急'
+export const SEVERITY_LABELS = { 普通: '低', 紧急: '中', 严重: '高' }
+export const severityLabel = (s) => SEVERITY_LABELS[s] || s || ''
 export const WORK_STATUS_TYPES = ['未开始', '进行中']
 export const ISSUE_TYPES = ['缺陷', '任务', '提案']
 

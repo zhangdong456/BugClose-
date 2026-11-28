@@ -7,6 +7,7 @@
     class="create-issue-dialog"
     @update:model-value="onClose"
     @open="reset"
+    @closed="revokeImages"
   >
     <template #header>
       <div class="dlg-title">
@@ -28,7 +29,7 @@
           </el-form-item>
           <el-form-item label="严重程度" prop="severity">
             <el-radio-group v-model="form.severity">
-              <el-radio-button v-for="s in SEVERITY_TYPES" :key="s" :value="s">{{ s }}</el-radio-button>
+              <el-radio-button v-for="s in SEVERITY_TYPES" :key="s" :value="s">{{ severityLabel(s) }}</el-radio-button>
             </el-radio-group>
           </el-form-item>
           <el-form-item label="描述" prop="description">
@@ -161,17 +162,21 @@
 </template>
 
 <script setup>
-import { inject, onMounted, reactive, ref } from 'vue'
+import { inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Paperclip, CirclePlus, Picture, Plus, CircleCloseFilled } from '@element-plus/icons-vue'
 import { createIssue, uploadAttachments, getSettings } from '../../api'
 import { appConfig } from '../../utils/appConfig'
-import { ISSUE_TYPES, SEVERITY_TYPES, isForbiddenFile, isImageMime, formatSize } from '../../utils/format'
+import {
+  ISSUE_TYPES, SEVERITY_TYPES, SEVERITY_DEFAULT, severityLabel,
+  isForbiddenFile, isImageMime, formatSize
+} from '../../utils/format'
 
 const props = defineProps({
   modelValue: Boolean,
   projectId: { type: [Number, String], required: true },
-  members: { type: Array, default: () => [] }
+  members: { type: Array, default: () => [] },
+  maxSizeMb: { type: Number, default: null }
 })
 const emit = defineEmits(['update:modelValue', 'created'])
 
@@ -183,7 +188,11 @@ const planFormRef = ref()
 const activeTab = ref('info')
 const loading = ref(false)
 const files = ref([])
-const maxSizeMb = ref(10)
+const maxSizeMb = ref(props.maxSizeMb || 10)
+
+watch(() => props.maxSizeMb, (v) => {
+  if (v) maxSizeMb.value = v
+})
 
 // 图片放大查看器（双击图片框中的图片，原图查看 + 翻页）
 const imgViewerVisible = ref(false)
@@ -198,7 +207,7 @@ let imgKey = 0
 const form = reactive({
   title: '',
   type: '缺陷',
-  severity: '普通',
+  severity: SEVERITY_DEFAULT,
   description: '',
   assigneeId: null,
   planDate: null,
@@ -212,6 +221,11 @@ const rules = {
   assigneeId: [{ required: true, message: '必须指定处理人', trigger: 'change' }]
 }
 
+function revokeImages() {
+  images.value.forEach((img) => URL.revokeObjectURL(img.url))
+  images.value = []
+}
+
 function openImgViewer(i) {
   imgViewerIndex.value = i
   imgViewerVisible.value = true
@@ -221,14 +235,13 @@ function reset() {
   activeTab.value = 'info'
   form.title = ''
   form.type = '缺陷'
-  form.severity = '普通'
+  form.severity = SEVERITY_DEFAULT
   form.description = ''
   form.assigneeId = null
   form.planDate = null
   form.dueDate = null
   files.value = []
-  images.value.forEach((img) => URL.revokeObjectURL(img.url))
-  images.value = []
+  revokeImages()
   dragOver.value = false
   dragIndex.value = -1
   imgViewerVisible.value = false
@@ -357,6 +370,7 @@ async function submit() {
 }
 
 onMounted(async () => {
+  if (props.maxSizeMb) return
   try {
     const s = await getSettings()
     maxSizeMb.value = s.maxAttachmentSizeMb || 10
@@ -364,6 +378,8 @@ onMounted(async () => {
     /* 忽略，用默认值 */
   }
 })
+
+onUnmounted(revokeImages)
 </script>
 
 <style scoped>

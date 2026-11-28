@@ -88,7 +88,11 @@ async function onCommand(cmd) {
   if (cmd === 'admin') router.push('/admin')
   else if (cmd === 'password') pwdVisible.value = true
   else if (cmd === 'logout') {
-    await ElMessageBox.confirm('确定退出登录吗？', '退出登录', { type: 'warning' })
+    try {
+      await ElMessageBox.confirm('确定退出登录吗？', '退出登录', { type: 'warning' })
+    } catch {
+      return
+    }
     auth.logout()
     router.push('/login')
   }

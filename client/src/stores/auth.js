@@ -1,10 +1,19 @@
 import { defineStore } from 'pinia'
 import { login as apiLogin, getMe, changePassword } from '../api'
 
+function readStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem('user') || 'null')
+  } catch {
+    localStorage.removeItem('user')
+    return null
+  }
+}
+
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     token: localStorage.getItem('token') || '',
-    user: JSON.parse(localStorage.getItem('user') || 'null')
+    user: readStoredUser()
   }),
   getters: {
     isLoggedIn: (s) => !!s.token,

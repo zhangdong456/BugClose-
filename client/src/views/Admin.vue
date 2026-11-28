@@ -287,7 +287,11 @@ async function saveUser() {
 
 async function toggleStatus(row) {
   const target = row.status === '启用' ? '禁用' : '启用'
-  await ElMessageBox.confirm(`确定${target}账号「${row.displayName}」？`, `${target}账号`, { type: 'warning' })
+  try {
+    await ElMessageBox.confirm(`确定${target}账号「${row.displayName}」？`, `${target}账号`, { type: 'warning' })
+  } catch {
+    return
+  }
   try {
     await adminUpdateUser(row.id, { status: target })
     ElMessage.success(`已${target}`)
@@ -299,11 +303,15 @@ async function toggleStatus(row) {
 
 // 彻底删除员工（有业务数据的账号后端会拒绝并建议禁用）
 async function removeUser(row) {
-  await ElMessageBox.confirm(
-    `彻底删除员工账号「${row.displayName}（${row.username}）」？删除后无法登录、不可恢复！`,
-    '彻底删除员工',
-    { type: 'error', confirmButtonText: '彻底删除', cancelButtonText: '取消' }
-  )
+  try {
+    await ElMessageBox.confirm(
+      `彻底删除员工账号「${row.displayName}（${row.username}）」？删除后无法登录、不可恢复！`,
+      '彻底删除员工',
+      { type: 'error', confirmButtonText: '彻底删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
   try {
     await adminDeleteUser(row.id)
     ElMessage.success('员工账号已删除')
@@ -358,7 +366,11 @@ function openEditProject(row) {
 
 async function toggleArchive(row) {
   const target = row.status === '正常' ? '归档' : '正常'
-  await ElMessageBox.confirm(`确定${target === '归档' ? '归档' : '恢复'}项目「${row.name}」？`, '提示', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm(`确定${target === '归档' ? '归档' : '恢复'}项目「${row.name}」？`, '提示', { type: 'warning' })
+  } catch {
+    return
+  }
   try {
     await updateProject(row.id, { name: row.name, status: target })
     ElMessage.success('操作成功')
@@ -370,11 +382,15 @@ async function toggleArchive(row) {
 
 // 彻底删除项目（问题/评论/日志/附件/成员一并清除）
 async function removeProject(row) {
-  await ElMessageBox.confirm(
-    `彻底删除项目「${row.name}」？项目内 ${row.issueCount ?? 0} 个问题及其评论、日志、附件将一并删除，不可恢复！`,
-    '彻底删除项目',
-    { type: 'error', confirmButtonText: '彻底删除', cancelButtonText: '取消' }
-  )
+  try {
+    await ElMessageBox.confirm(
+      `彻底删除项目「${row.name}」？项目内 ${row.issueCount ?? 0} 个问题及其评论、日志、附件将一并删除，不可恢复！`,
+      '彻底删除项目',
+      { type: 'error', confirmButtonText: '彻底删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
   try {
     await deleteProject(row.id)
     ElMessage.success('项目已删除')

@@ -13,30 +13,30 @@
         <div class="drawer-top">
           <div class="actions">
             <el-button size="small" :icon="ChatDotRound" @click="goComment">评论</el-button>
-            <el-button v-if="canAssign" size="small" :icon="Position" @click="assignVisible = true">
+            <el-button v-if="canAssign" size="small" :icon="Position" :disabled="acting" @click="assignVisible = true">
               {{ issue.assigneeId ? '转交' : '指派' }}
             </el-button>
-            <el-button v-if="canStart" size="small" type="primary" plain :icon="VideoPlay" @click="doStart">
+            <el-button v-if="canStart" size="small" type="primary" plain :icon="VideoPlay" :disabled="acting" @click="doStart">
               开始工作
             </el-button>
-            <el-button v-if="canPause" size="small" type="warning" plain :icon="VideoPause" @click="doPause">
+            <el-button v-if="canPause" size="small" type="warning" plain :icon="VideoPause" :disabled="acting" @click="doPause">
               暂停工作
             </el-button>
-            <el-button v-if="canComplete" size="small" type="success" :icon="CircleCheck" @click="doComplete">
+            <el-button v-if="canComplete" size="small" type="success" :icon="CircleCheck" :disabled="acting" @click="doComplete">
               完成
             </el-button>
             <template v-if="canReview">
-              <el-button size="small" type="success" :icon="Select" @click="doReview(true)">审核通过</el-button>
-              <el-button size="small" type="danger" plain :icon="RefreshLeft" @click="doReview(false)">打回</el-button>
+              <el-button size="small" type="success" :icon="Select" :disabled="acting" @click="doReview(true)">审核通过</el-button>
+              <el-button size="small" type="danger" plain :icon="RefreshLeft" :disabled="acting" @click="doReview(false)">打回</el-button>
             </template>
-            <el-button v-if="canClose" size="small" type="info" plain :icon="FolderChecked" @click="doClose">
+            <el-button v-if="canClose" size="small" type="info" plain :icon="FolderChecked" :disabled="acting" @click="doClose">
               关闭
             </el-button>
-            <el-button v-if="canReopen" size="small" type="primary" plain :icon="RefreshLeft" :loading="acting" @click="doReopen">
+            <el-button v-if="canReopen" size="small" type="primary" plain :icon="RefreshLeft" :loading="acting" :disabled="acting" @click="doReopen">
               重新开启
             </el-button>
-            <el-button v-if="canEdit" size="small" text type="primary" :icon="EditPen" @click="openEdit">编辑</el-button>
-            <el-button v-if="isAdmin" size="small" type="danger" plain :icon="Delete" @click="doDelete">删除</el-button>
+            <el-button v-if="canEdit" size="small" text type="primary" :icon="EditPen" :disabled="acting" @click="openEdit">编辑</el-button>
+            <el-button v-if="isAdmin" size="small" type="danger" plain :icon="Delete" :disabled="acting" @click="doDelete">删除</el-button>
           </div>
           <el-icon class="close-btn" @click="$emit('update:modelValue', false)"><Close /></el-icon>
         </div>
@@ -202,7 +202,7 @@
     </el-dialog>
 
     <!-- 编辑问题 -->
-    <el-dialog v-model="editVisible" title="编辑问题" width="640px" append-to-body :close-on-click-modal="false">
+    <el-dialog v-model="editVisible" title="编辑问题" width="640px" append-to-body :close-on-click-modal="false" @closed="revokeNewEditImages">
       <el-form :model="editForm" label-width="90px">
         <el-form-item label="标题" required>
           <el-input v-model="editForm.title" maxlength="200" show-word-limit />
@@ -214,7 +214,7 @@
         </el-form-item>
         <el-form-item label="严重程度">
           <el-radio-group v-model="editForm.severity">
-            <el-radio-button v-for="s in SEVERITY_TYPES" :key="s" :value="s">{{ s }}</el-radio-button>
+            <el-radio-button v-for="s in SEVERITY_TYPES" :key="s" :value="s">{{ severityLabel(s) }}</el-radio-button>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="描述">
@@ -301,7 +301,7 @@
                       <el-icon class="img-rm" @click.stop><CircleCloseFilled /></el-icon>
                     </template>
                   </el-popconfirm>
-                  <el-icon v-else class="img-rm" @click.stop="removeEditImage(i)"><CircleCloseFilled /></el-icon>
+                  <el-icon v-else-if="img.kind === 'new'" class="img-rm" @click.stop="removeEditImage(i)"><CircleCloseFilled /></el-icon>
                   <div class="img-order">{{ i + 1 }}</div>
                 </div>
                 <el-upload :auto-upload="false" :show-file-list="false" multiple accept="image/*" :on-change="onEditPickImage" class="img-add">
@@ -334,7 +334,7 @@
 </template>
 
 <script setup>
-import { computed, inject, onMounted, reactive, ref } from 'vue'
+import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ChatDotRound, Position, VideoPlay, VideoPause, CircleCheck, Select, RefreshLeft,
@@ -353,7 +353,7 @@ import http from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
 import { appConfig } from '../../utils/appConfig'
 import {
-  ISSUE_TYPES, SEVERITY_TYPES, formatDate, formatDateTime, formatSize,
+  ISSUE_TYPES, SEVERITY_TYPES, severityLabel, formatDate, formatDateTime, formatSize,
   isImageMime, isForbiddenFile
 } from '../../utils/format'
 
@@ -361,7 +361,7 @@ const props = defineProps({
   modelValue: Boolean,
   issueId: { type: [Number, String], default: null },
   members: { type: Array, default: () => [] },
-  maxSizeMb: { type: Number, default: 10 }
+  maxSizeMb: { type: Number, default: null }
 })
 const emit = defineEmits(['update:modelValue', 'changed'])
 
@@ -402,9 +402,13 @@ function openEditImgViewer(i) {
   editImgViewerVisible.value = true
 }
 
-// 附件大小上限：优先取后台配置，保证任意入口打开的抽屉都一致
-const localMaxSizeMb = ref(props.maxSizeMb)
+// 附件大小上限：父组件已传入时直接复用避免重复请求，未传入（如概况页）时按需拉取
+const localMaxSizeMb = ref(props.maxSizeMb || 10)
+watch(() => props.maxSizeMb, (v) => {
+  if (v) localMaxSizeMb.value = v
+})
 onMounted(async () => {
+  if (props.maxSizeMb) return
   try {
     const s = await getSettings()
     localMaxSizeMb.value = s.maxAttachmentSizeMb || 10
@@ -412,6 +416,14 @@ onMounted(async () => {
     /* 用默认值 */
   }
 })
+
+function revokeNewEditImages() {
+  editImageItems.value.forEach((img) => {
+    if (img.kind === 'new') URL.revokeObjectURL(img.url)
+  })
+}
+
+onUnmounted(revokeNewEditImages)
 
 const me = computed(() => auth.user)
 const isAdmin = computed(() => auth.isAdmin)
@@ -448,19 +460,30 @@ const imageAttachments = computed(() => attachments.value.filter((a) => isImageM
 const fileAttachments = computed(() => attachments.value.filter((a) => !isImageMime(a.mime, a.filename)))
 const imageUrls = computed(() => imageAttachments.value.map((a) => a.url))
 
+let loadSeq = 0
+
 async function load() {
   if (!props.issueId) return
+  const seq = ++loadSeq
+  // 切换不同问题时先清旧数据，防止接口失败或加载中闪现上一条问题
+  if (issue.value && String(issue.value.id) !== String(props.issueId)) {
+    issue.value = null
+    comments.value = []
+    logs.value = []
+    attachments.value = []
+  }
   loading.value = true
   bottomTab.value = 'comments'
   commentText.value = ''
   try {
     const data = await getIssue(props.issueId)
+    if (seq !== loadSeq) return
     issue.value = data.issue
     comments.value = data.comments || []
     logs.value = data.logs || []
     attachments.value = data.attachments || []
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -497,7 +520,11 @@ async function doPause() {
 }
 
 async function doComplete() {
-  await ElMessageBox.confirm('确认标记完成并提交审核？', '完成问题', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm('确认标记完成并提交审核？', '完成问题', { type: 'warning' })
+  } catch {
+    return
+  }
   acting.value = true
   try {
     await completeIssue(issue.value.id)
@@ -511,13 +538,17 @@ async function doComplete() {
 async function doReview(approved) {
   let comment = ''
   if (!approved) {
-    const { value } = await ElMessageBox.prompt('请输入打回原因（可选）', '审核打回', {
-      confirmButtonText: '打回',
-      cancelButtonText: '取消',
-      inputPlaceholder: '补充说明…',
-      inputValidator: () => true
-    })
-    comment = value || ''
+    try {
+      const { value } = await ElMessageBox.prompt('请输入打回原因（可选）', '审核打回', {
+        confirmButtonText: '打回',
+        cancelButtonText: '取消',
+        inputPlaceholder: '补充说明…',
+        inputValidator: () => true
+      })
+      comment = value || ''
+    } catch {
+      return
+    }
   }
   acting.value = true
   try {
@@ -530,7 +561,11 @@ async function doReview(approved) {
 }
 
 async function doClose() {
-  await ElMessageBox.confirm('确认关闭该问题？', '关闭问题', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm('确认关闭该问题？', '关闭问题', { type: 'warning' })
+  } catch {
+    return
+  }
   acting.value = true
   try {
     await closeIssue(issue.value.id)
@@ -554,11 +589,15 @@ async function doReopen() {
 
 // 彻底删除（仅管理员）：评论、日志、附件一并清除，不可恢复
 async function doDelete() {
-  await ElMessageBox.confirm(
-    `彻底删除问题 #${issue.value.seq}「${issue.value.title}」？评论、日志、附件将一并删除，且不可恢复！`,
-    '彻底删除问题',
-    { type: 'error', confirmButtonText: '彻底删除', cancelButtonText: '取消' }
-  )
+  try {
+    await ElMessageBox.confirm(
+      `彻底删除问题 #${issue.value.seq}「${issue.value.title}」？评论、日志、附件将一并删除，且不可恢复！`,
+      '彻底删除问题',
+      { type: 'error', confirmButtonText: '彻底删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
   acting.value = true
   try {
     await deleteIssue(issue.value.id)
@@ -720,7 +759,12 @@ async function doEdit() {
     const orderedIds = editImageItems.value
       .map((it) => (it.kind === 'old' ? it.att.id : newIdQueue.shift()))
       .filter((id) => Number.isInteger(id))
-    if (orderedIds.length) {
+    const initialOldIds = imageAttachments.value.map((a) => a.id)
+    const orderChanged =
+      newIds.length > 0 ||
+      orderedIds.length !== initialOldIds.length ||
+      orderedIds.some((id, idx) => id !== initialOldIds[idx])
+    if (orderedIds.length && orderChanged) {
       try {
         await updateAttachmentOrder(issue.value.id, orderedIds)
       } catch {
@@ -781,7 +825,11 @@ async function download(att) {
 }
 
 function canDeleteAttachment(att) {
-  return isAdmin.value || att.uploadedByName === me.value?.displayName
+  if (isAdmin.value) return true
+  if (att.uploadedBy !== undefined && att.uploadedBy !== null) {
+    return att.uploadedBy === me.value?.id
+  }
+  return att.uploadedByName === me.value?.displayName
 }
 
 async function removeAttachment(att) {

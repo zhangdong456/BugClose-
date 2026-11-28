@@ -170,9 +170,19 @@ async function main() {
   });
   ok('A 提交问题并指派 B', r.status === 200 && r.json.issue.seq === 1 && r.json.issue.status === '未解决' && r.json.issue.workStatus === '未开始', JSON.stringify(r.json.issue || r.json));
   const issue1 = r.json.issue;
-  r = await api('POST', `/api/projects/${proj.id}/issues`, { token: tokA, body: { title: '优化首页加载', type: '提案', severity: '普通' } });
+  r = await api('POST', `/api/projects/${proj.id}/issues`, { token: tokA, body: { title: '优化首页加载', type: '提案' } });
   const issue2 = r.json.issue;
-  ok('第二个问题 seq=2（项目内自增）', r.status === 200 && issue2.seq === 2);
+  ok('第二个问题 seq=2（省略 severity 默认为「紧急」即前端「中」）', r.status === 200 && issue2.seq === 2 && issue2.severity === '紧急', JSON.stringify(issue2));
+  r = await api('POST', `/api/projects/${proj.id}/issues`, { token: tokA, body: { title: 'x', type: '缺陷', severity: '超高' } });
+  ok('非法严重程度返回 400', r.status === 400);
+  r = await api('POST', `/api/projects/${proj.id}/issues`, { token: tokA, body: { title: 'x', type: '缺陷', severity: '普通', planDate: '2026-02-31' } });
+  ok('非法计划日期返回 400（不崩溃）', r.status === 400);
+  r = await api('GET', '/api/projects/abc/issues', { token: tokA });
+  ok('非法非数字项目 ID 返回 404（不崩溃）', r.status === 404);
+  r = await api('GET', `/api/projects/${proj.id}/issues?assigneeId=abc`, { token: tokA });
+  ok('非法非数字筛选参数返回 400（不崩溃）', r.status === 400);
+  r = await api('GET', '/api/issues/not-a-number', { token: tokA });
+  ok('非法非数字问题 ID 返回 404（不崩溃）', r.status === 404);
 
   // 并发 seq 唯一性
   const concurrent = await Promise.all([1, 2, 3, 4].map((i) =>
@@ -265,6 +275,8 @@ async function main() {
   ok('重复关闭返回 400', r.status === 400);
   r = await api('POST', `/api/issues/${issue1.id}/complete`, { token: tokA });
   ok('已关闭后完成返回 400', r.status === 400);
+  r = await api('POST', `/api/issues/${issue1.id}/start`, { token: tokA });
+  ok('已关闭状态开始工作返回 400（禁止写入虚假开始日志）', r.status === 400);
 
   // ---------- 评论 / 日志 / 详情 ----------
   console.log('[评论·日志·详情]');
@@ -295,6 +307,10 @@ async function main() {
   ok('无关人员调整顺序返回 403', r.status === 403);
   r = await api('PUT', `/api/issues/${issue1.id}/attachments/order`, { token: tokA, body: { ids: [attPng.id, 999999] } });
   ok('含不属于该问题的附件返回 400', r.status === 400);
+  r = await api('PUT', `/api/issues/${issue1.id}/attachments/order`, { token: tokA, body: { ids: [attPng.id, attPng.id] } });
+  ok('含重复附件 ID 返回 400', r.status === 400);
+  r = await api('GET', `/api/issues/${issue1.id}`, { token: tokA });
+  ok('附件对象返回上传者 ID（uploadedBy）', r.status === 200 && r.json.attachments.every((a) => a.uploadedBy === userA.id));
   r = await api('POST', `/api/issues/${issue1.id}/attachments`, { token: tokA, form: fileForm('files', [{ buf: PNG_BUF, type: 'image/png', name: '追加.png' }]) });
   ok('重排后再上传仍递增（sort=3）', r.status === 200 && r.json.attachments[0].sort === 3, JSON.stringify(r.json));
 
@@ -317,6 +333,10 @@ async function main() {
   // 视图 active（2026-07-26 新增）：项目内所有 未解决/待审核，不限人
   r = await api('GET', `/api/projects/${proj.id}/issues?view=active`, { token: tokA });
   ok('视图 active=项目内未解决/待审核（issue1 已关闭不计 → 5）', r.status === 200 && r.json.total === 5 && r.json.list.every((i) => i.status === '未解决' || i.status === '待审核'), String(r.json && r.json.total));
+  r = await api('GET', `/api/projects/${proj.id}/issues?view=active&status=待审核`, { token: tokA });
+  ok('视图 active 叠加状态筛选 status=待审核 生效（=0）', r.status === 200 && r.json.total === 0, String(r.json && r.json.total));
+  r = await api('GET', `/api/projects/${proj.id}/issues?view=todo&status=已关闭`, { token: tokA });
+  ok('视图 todo 叠加状态筛选 status=已关闭 生效（=0）', r.status === 200 && r.json.total === 0, String(r.json && r.json.total));
   r = await api('GET', `/api/projects/${proj.id}`, { token: tokB });
   ok('项目详情含 activeIssueCount=5（活动问题角标）', r.status === 200 && r.json.project.activeIssueCount === 5, String(r.json.project && r.json.project.activeIssueCount));
   r = await api('GET', `/api/projects/${proj.id}/issues?status=已关闭`, { token: tokA });
@@ -360,6 +380,8 @@ async function main() {
   console.log('[编辑权限]');
   r = await api('PUT', `/api/issues/${issue2.id}`, { token: tokB, body: { title: '越权修改' } });
   ok('非提交人/处理人编辑返回 403', r.status === 403);
+  r = await api('PUT', `/api/issues/${issue2.id}`, { token: tokA, body: { title: null } });
+  ok('编辑问题传入 title=null 返回 400', r.status === 400);
   r = await api('PUT', `/api/issues/${issue2.id}`, { token: tokA, body: { severity: '紧急', title: '优化首页加载速度' } });
   ok('提交人编辑成功', r.status === 200 && r.json.issue.severity === '紧急' && r.json.issue.title === '优化首页加载速度');
 
@@ -399,6 +421,8 @@ async function main() {
   ok('admin 禁用自己返回 400', r.status === 400);
   r = await api('PUT', `/api/admin/users/1`, { token: admin, body: { role: 'staff' } });
   ok('admin 降级自己返回 400', r.status === 400);
+  r = await api('PUT', `/api/admin/users/${userB.id}`, { token: admin, body: { displayName: null } });
+  ok('编辑员工传入 displayName=null 返回 400', r.status === 400);
   r = await api('PUT', `/api/admin/users/${userB.id}`, { token: admin, body: { status: '禁用' } });
   ok('禁用员工 B', r.status === 200 && r.json.user.status === '禁用');
   r = await api('POST', '/api/auth/login', { body: { username: 'user_b', password: 'pass123456' } });
@@ -511,9 +535,13 @@ async function main() {
   r = await api('POST', `/api/issues/${j5.id}/start`, { token: tokA });
   ok('重开并指派后可以开始工作', r.status === 200 && r.json.issue.workStatus === '进行中');
   await api('POST', `/api/issues/${j5.id}/complete`, { token: tokA });
+  r = await api('POST', `/api/issues/${j5.id}/start`, { token: tokA });
+  ok('待审核状态开始工作返回 400', r.status === 400);
   r = await api('POST', `/api/issues/${j5.id}/reopen`, { token: tokA });
   ok('待审核任务不能重开', r.status === 400);
   await api('POST', `/api/issues/${j5.id}/review`, { token: tokA, body: { approved: true } });
+  r = await api('POST', `/api/issues/${j5.id}/start`, { token: tokA });
+  ok('已解决状态开始工作返回 400', r.status === 400);
   r = await api('POST', `/api/issues/${j5.id}/reopen`, { token: tokA });
   ok('已解决任务不能重开', r.status === 400);
   await api('POST', `/api/issues/${j5.id}/close`, { token: tokA });
@@ -619,6 +647,33 @@ async function main() {
   ok('小于 100KB 的旧附件跳过不压（体积不变）', res0.skipped >= 1 && curTiny.size === tinyAtt.size);
   const res1 = await compressOldImages({ logger: () => {} });
   ok('幂等：第二次扫描无可压图片', res1.compressed === 0 && res1.scanned === 0, JSON.stringify(res1));
+
+  // ---------- 性能索引与封面替换清理验证 ----------
+  console.log('[索引·封面清理]');
+  const { ensureIndexes: runEnsureIndexes } = require('../src/models');
+  await runEnsureIndexes(); // 验证重复执行幂等无异常
+  const [idxRows] = await tseq.query(
+    'SELECT TABLE_NAME AS tableName, INDEX_NAME AS indexName FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE()'
+  );
+  const idxSet = new Set(idxRows.map((row) => `${row.tableName}.${row.indexName}`));
+  const needIdxs = [
+    'issues.idx_issues_project_status',
+    'issues.idx_issues_assignee_status',
+    'issue_comments.idx_issue_comments_issue_id',
+    'issue_logs.idx_issue_logs_user_action_issue',
+    'attachments.idx_attachments_issue_sort',
+    'project_members.idx_project_members_user_id',
+  ];
+  ok('关键业务性能索引均已建立且 ensureIndexes 幂等', needIdxs.every((k) => idxSet.has(k)), JSON.stringify([...idxSet]));
+
+  const oldCoverName = path2.basename(proj.cover);
+  const oldCoverFile = path2.join(uploadsDir, oldCoverName);
+  ok('项目原封面文件存在于磁盘', fs2.existsSync(oldCoverFile));
+  r = await api('PUT', `/api/projects/${proj.id}`, {
+    token: admin,
+    form: fileForm('coverFile', [{ buf: PNG_BUF, type: 'image/png', name: 'cover2.png' }], { name: '订单系统' }),
+  });
+  ok('替换项目封面成功且旧封面已清理', r.status === 200 && r.json.project.cover !== proj.cover && !fs2.existsSync(oldCoverFile));
   await tseq.close();
   } finally {
     if (child) require('./_test-env').stopServer(child);
