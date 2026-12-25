@@ -140,10 +140,12 @@ issue 形状：
 ```
 - `attachments[].url` 形如 `/uploads/xxx`，图片前端可直接 `<img>` 预览。
 - `logs` 按 `id DESC` 返回，最新操作在最上方；同一时间产生的日志也按新增顺序倒序展示。评论仍按 `id ASC` 返回。
+- v13 兼容旧单。若有处理人、状态为待审核或已解决，且最后一条流转日志是手动「转交」或「指派」，详情额外返回 `issue.hasLegacyTransfer=true`。普通编辑、评论和附件日志不影响判断。读取时不改状态，已关闭单始终需要提交人或管理员重开。
 
 ### PUT /api/issues/:id
-- 权限：提交人 / 处理人 / admin。
-请求：`{ title?, type?, severity?, description?, planDate?, dueDate? }`
+- 所有项目成员和 admin 可在任意状态编辑。非成员返回 403。此接口只保存下列业务字段，不能变更处理人、提交人或工作流状态。
+- 请求体为 `{ title?, type?, severity?, description?, planDate?, dueDate?, original? }`。新版编辑器只传修改字段，`original` 含这些字段在打开编辑器时的原值。若同一字段已被改为另一值，返回 409，整次字段编辑不写入。旧版省略 `original` 仍可保存。
+- 计划日期与截止日期为 `YYYY-MM-DD` 或 `null`，不做时区换算。日期开关关闭时前端不提交日期。
 响应：`{ issue }`，写日志「编辑问题」。
 
 ### POST /api/issues/:id/comments
@@ -151,7 +153,7 @@ issue 形状：
 响应：`{ comment }`，写日志「评论」。
 
 ### POST /api/issues/:id/start
-- 仅当前处理人（或 admin），且 `status=未解决`、`workStatus=未开始`。workStatus 未开始→进行中；其他情况 400。
+- 仅当前处理人或 admin。未解决且未开始时，工作状态改为进行中。兼容 `hasLegacyTransfer=true` 的旧单，首次开始时记「继续处理」并恢复为未解决、进行中。其他状态返回 400。
 响应：`{ issue }`，日志「开始工作」。
 
 ### POST /api/issues/:id/pause
@@ -159,21 +161,22 @@ issue 形状：
 响应：`{ issue }`，日志「暂停工作」。
 
 ### POST /api/issues/:id/complete
-- 仅当前处理人（或 admin），且 status=未解决。status→待审核，workStatus 无条件→未开始。
+- 仅当前处理人或 admin。未解决或符合 `hasLegacyTransfer=true` 的旧单可直接完成，无须先开始。每轮均进入待审核、未开始，旧单首次接续时另记「继续处理」。
 - **自动转交**：若处理人≠提交人，处理人自动变更为提交人，写日志「自动转交」。
 响应：`{ issue }`，日志「完成，提交审核」。
 
 ### POST /api/issues/:id/review
 - 仅提交人（或 admin），且 status=待审核。
 请求：`{ approved: true|false, comment? }`
-- approved → status=已解决 且 workStatus→未开始；否则 → status=未解决（打回，workStatus 不变）。
+- approved 为真时进入已解决，否则打回未解决。两种操作都将工作状态设为未开始。
 响应：`{ issue }`，日志「审核通过」/「审核打回」。
 
 ### POST /api/issues/:id/assign
-- 仅**当前处理人**或**提交人**（或 admin）可调用（2026-07-22 收紧，此前项目成员均可）；其余成员返回 403「只有当前处理人或提交人可以转交/指派该问题」。
-- `{ assigneeId }` 必须是本项目成员。
-- 若处理人发生变化：assignee 更新且 workStatus→未开始（转交语义）；status 不变。
-响应：`{ issue }`，日志「指派给 X」/「转交给 X」。
+- 当前处理人、提交人或 admin 可调用。**已关闭问题仅提交人或 admin 可转交并重开**，其他人返回 403。项目访问权限仍须有效。
+- 请求体为 `{ assigneeId, expectedStatus?, expectedAssigneeId? }`。目标必须是本项目成员。若传入的原状态或原处理人跟当前值不一致，返回 409。验证失败不改变指派、状态和日志。
+- 手动转交给其他人时，恢复为「未解决 / 未开始」。从待审核、已解决、已关闭重新指派给同一人也恢复该状态。未解决且仍指派给原处理人时保留工作进度。
+- 已关闭单转交时同时记录「重新开启」。完成后自动交回提交人仍为待审核，不触发手动转交逻辑。
+- 成功返回 `{ issue }` 并记录「指派」或「转交」。编辑字段和各项工作流操作均在事务中锁定该问题行并校验，状态与对应操作日志一起提交。
 
 ### POST /api/issues/:id/close
 - 仅提交人或 admin，且 status≠已关闭。status→已关闭，workStatus→未开始（进行中的任务被关闭时同样强制）。
@@ -199,7 +202,7 @@ issue 形状：
 响应：`{ attachments: [...] }`，写日志「上传附件 N 个」。
 
 ### PUT /api/issues/:id/attachments/order（2026-07-26 新增）
-- 权限：提交人 / 处理人 / admin。
+- 与编辑权限一致，所有项目成员和 admin 都可调整。删除附件仍限有项目访问权限的上传者或 admin。
 - 请求：`{ ids: [attachmentId...] }`（≤500，必须全部属于该问题，否则 400）。
 - 按数组顺序把附件 `sort` 重写为 1..N（编辑问题拖拽重排已上传图片后持久化）。
 响应：`{ message: "ok" }`，写日志「调整附件顺序」。

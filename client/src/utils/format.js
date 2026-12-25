@@ -38,6 +38,8 @@ export const isImageMime = (mime, filename) => {
 
 export const formatDate = (v) => {
   if (!v) return ''
+  // DATEONLY 是日历日期，按 UTC 时间戳转成本地时间会在部分时区退一天。
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v
   const d = new Date(v)
   if (Number.isNaN(d.getTime())) return String(v).slice(0, 10)
   const y = d.getFullYear()

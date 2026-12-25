@@ -1,110 +1,83 @@
 # -*- coding: utf-8 -*-
-"""按云服务器目录结构打包本次升级内容（2026-11-27 v12，仅含本轮改动）。"""
+"""按云服务器目录结构打包 v12 → v13 增量升级。"""
 import os
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "BugClose-升级包-2026-11-27-v12.zip")
+OUT = os.path.join(ROOT, "BugClose-升级包-2026-12-24-v13.zip")
 
-# 本轮改动文件（相对 ROOT 的路径 → zip 内路径相同，解压可直接覆盖 D:\bugtracker）
+# 仅列出本轮修改。前端构建产物另行整体打包。
 FILES = [
-    # 后端：异步异常兜底与参数校验、模型安全幂等索引、路由 Bug 修复与查询性能优化、图片压缩安全加固
-    r"server\src\index.js",
-    r"server\src\models\index.js",
-    r"server\src\upload.js",
-    r"server\src\imageCompress.js",
-    r"server\src\middleware\asyncHandler.js",
     r"server\src\middleware\auth.js",
-    r"server\src\routes\admin.js",
-    r"server\src\routes\auth.js",
     r"server\src\routes\issues.js",
-    r"server\src\routes\projects.js",
-    r"server\src\routes\public.js",
-    r"server\src\routes\settings.js",
     r"server\scripts\test-api.js",
-    # 前端源码（dist 另行整体打包）
     r"client\src\api\index.js",
-    r"client\src\stores\auth.js",
-    r"client\src\utils\format.js",
-    r"client\src\components\AppHeader.vue",
-    r"client\src\components\CreateProjectDialog.vue",
-    r"client\src\components\SeverityTag.vue",
-    r"client\src\components\issue\CreateIssueDialog.vue",
     r"client\src\components\issue\IssueDrawer.vue",
-    r"client\src\components\issue\IssueListPanel.vue",
-    r"client\src\components\project\OverviewPanel.vue",
-    r"client\src\views\Admin.vue",
-    r"client\src\views\ProjectDetail.vue",
-    r"client\src\views\Projects.vue",
-    # 文档
+    r"client\src\utils\format.js",
     r"docs\API.md",
     r"docs\功能测试报告.md",
 ]
 
-# 本轮无新增 npm 依赖，不打 node_modules
 NODE_MODULES_DIRS = []
 
-README = """============================================================
- BugClose 缺陷管理平台 · 升级包 v12（2026-11-27，仅含本轮改动）
-============================================================
+README = r"""BugClose 缺陷管理平台
+v13 增量升级包（2026-12-24）
 
-【本次升级内容】
-1. 任务严重程度展示文案调整（零数据库改动、存量数据 100% 无损）：
-   - 三个等级「普通 / 紧急 / 严重」界面文本统一更换为「低 / 中 / 高」
-     （覆盖新建/编辑弹窗、列表筛选、任务表格、详情抽屉、项目概况统计卡片）。
-   - 新建任务默认严重程度设为「中」（底层仍沿用数据库原 ENUM，接口缺省亦默认「中」）。
-2. 严重隐藏 Bug 修复：
-   - 统一 Express 4 异步路由与中间件异常捕获，并严格校验整数 ID、日期与空值，
-     消除非法参数或瞬时异常导致的后端进程崩溃风险。
-   - 修复「待审核/已解决/已关闭」任务误调开始工作仍返回 200 并写虚假日志的问题。
-   - 修复「我的待办」「活动问题」视图下顶部状态筛选下拉框失效的问题。
-   - 修复编辑弹窗他人已上传图片误显示无确认删除按钮、按显示名误判删除权限、
-     以及仅改标题等字段时重复写入「调整附件顺序」日志的问题。
-   - 修复老图片自动压缩非原子写盘与写库失败可能丢图的问题（改为异步 I/O + 原子替换
-     + 写库失败回滚 + 防重入锁 + 事件循环让出）。
-   - 修复附件下载流异常、项目封面替换/校验失败孤儿文件泄漏、`/uploads` 静态目录安全头、
-     路由切换项目不刷新、前端列表/详情竞态、操作按钮防连点、Blob URL 内存泄漏等隐患。
-3. 性能优化：
-   - 后端启动时自动幂等补建 12 个缺失的普通非唯一业务索引（优先 InnoDB 在线 DDL，
-     不修改任何表列与存量数据，权限不足或异常仅日志警告不阻断启动）。
-   - 问题列表、项目列表与项目概况统计全部改用 SQL GROUP BY 聚合，消除逐行相关子查询
-     与项目概况全表拉入内存统计的瓶颈；`view=assigned` 与老图片压缩过滤下推至 SQL。
-   - 消除列表页 3 个子组件重复请求 `/api/settings`，并支持超过 20 个附件自动分批上传。
+【适用范围】
+适用于已经安装 v12 的 Windows 服务器。默认目录为 D:\bugtracker。
+请一起更新后端和 client\dist，确保网页按钮与后端权限一致。
+本次不新增依赖，不需要 npm install、建表、迁移或批量修复工单。
+包中不含 .env、uploads、数据库文件和数据库脚本。
+server\scripts\test-api.js 仅供隔离测试使用，请勿在生产环境运行。
 
-【适用版本】
-基于已部署 v11 的增量升级；同时更新后端源码与 client/dist 前端产物。
-无数据库表结构列/枚举变更、无存量数据改写、无新增 npm 依赖，无需执行迁移脚本、无需 npm install。
-API 契约测试 214/214、集成冒烟 40/40、前端构建通过，并已通过独立子 Agent 逐行安全审查。
+【升级步骤】
+1. 在维护时段暂停写入，用管理员命令提示符停止应用服务。
+   D:\bugtracker\nssm.exe stop BugTrackerApp
+   D:\bugtracker\nssm.exe status BugTrackerApp
+   确认服务已停止，保持 MySQL 运行。
+2. 按现有备份流程备份数据库和 server\uploads，并备份现有 server\src、
+   server\scripts、server\.env、client\dist、client\src 和 docs（如有）。
+   确认备份可用后再继续，备份请放在部署目录之外。
+3. 将本包解压至临时目录，保持目录层次，将同名文件覆盖到 D:\bugtracker\。
+   例如 issues.js 应位于 D:\bugtracker\server\src\routes\issues.js。
+   保留原有配置、依赖、附件和数据库，勿用空目录替换整个项目。
+4. 启动并检查应用服务和日志。
+   D:\bugtracker\nssm.exe start BugTrackerApp
+   D:\bugtracker\nssm.exe status BugTrackerApp
+   确认 SERVICE_RUNNING，检查 server\server.log 并访问登录页。
+5. 通知用户用 Ctrl+F5 强制刷新，避免旧页面仍提交整张表单。
 
-【升级步骤】（在阿里云 Windows 服务器上操作）
-1. 先备份现有 D:\\bugtracker\\server\\src、client\\dist 及数据库（常规安全习惯）。
-2. 停止后端服务：管理员 cmd 执行
-   D:\\bugtracker\\nssm.exe stop BugTrackerApp
-3. 将本 zip 解压，覆盖到 D:\\bugtracker\\ （保持目录结构，选择"全部替换"）。
-   注意：解压会新增 server\\src\\middleware\\asyncHandler.js，不会触碰 .env、uploads 与数据库文件。
-4. 启动后端服务：管理员 cmd 执行
-   D:\\bugtracker\\nssm.exe start BugTrackerApp
-   确认状态为 SERVICE_RUNNING，并检查 server\\server.log 确认无报错
-   （首次启动会看到「[db] 已自动补建 N 个性能索引」，纯普通索引，不改任何数据）。
-5. 浏览器强制刷新（Ctrl+F5）验证：
-   - 打开「新建问题」，确认严重程度选项为「低 / 中 / 高」且默认选中「中」。
-   - 打开任务列表、项目概况与历史任务详情，确认旧任务的严重程度均正常显示为「低 / 中 / 高」，
-     历史数据完整无损；筛选与按严重程度排序正常。
-   - 在「我的待办」「活动问题」视图下用顶部「状态」下拉筛选，确认筛选生效。
-   - 编辑带图片的旧任务仅修改标题后保存，确认不会多出「调整附件顺序」日志。
+【验证方法】
+建议用测试工单验证流程，已有业务单仅做查看核对。
+1. A 开单给 B。B 完成后自动回到 A 待审核。A 手动转交 C，
+   C 可开始、暂停或直接完成。完成后 A 还可以再次转给 B 或 C。
+2. 待审核、已解决的单子手动转交后恢复「未解决 / 未开始」。
+   进行中的单子重复选择当前处理人时保留进度。
+3. 已关闭的单子可由开单人或管理员选择「转交并重开」，也可单独「重新开启」。
+   转交时目标必须是项目成员，确认后接收人可在「我的待办」中处理。
+4. 所有项目成员可编辑字段、添加和排序图片。多人修改同一字段发生冲突时，
+   先复制未保存内容，再重新打开核对。审核、转交、删除仍按各自权限判断。
+5. 旧版已转交但卡在待审核或已解决的单子，若最后一次流转记录为手动转交或指派，
+   当前处理人可直接在详情开始或完成。查看不会重写历史。日志不足时，
+   可由开单人再转交一次给原处理人。已关闭的单子需明确重开。
+6. 对照升级前记录检查历史日志、评论、日期、附件及下载。计划和截止日期按原年月日显示。
 
 【回滚】
-停止服务，恢复备份的 server\\src 目录（并删除新增的 server\\src\\middleware\\asyncHandler.js）
-与 client\\dist，再启动服务即可无损回滚（补建的普通性能索引完全兼容旧版本，无需删除）。
+停止 BugTrackerApp，恢复备份的 v12 应用代码、前端及相关文档，再启动并强制刷新。
+此次升级无需数据库回滚。代码回滚时保留当前数据库和附件，避免覆盖升级后产生的新数据。
+若业务数据需要单独恢复，请先保留现状并核对期间新增内容。
 
 【包含文件】
-server\\src\\index.js / models\\index.js / upload.js / imageCompress.js
-server\\src\\middleware\\asyncHandler.js（新增） / auth.js
-server\\src\\routes\\admin.js / auth.js / issues.js / projects.js / public.js / settings.js
-server\\scripts\\test-api.js      （契约自测 214 断言）
-client\\dist\\                    （前端构建产物，整体覆盖）
-client\\src\\...                  （前端改动源码，共 13 个文件）
-docs\\API.md / docs\\功能测试报告.md
+server\src\middleware\auth.js
+server\src\routes\issues.js
+server\scripts\test-api.js
+client\dist\（完整构建产物）
+client\src\api\index.js
+client\src\components\issue\IssueDrawer.vue
+client\src\utils\format.js
+docs\API.md
+docs\功能测试报告.md
+升级说明.txt
 """
 
 count = 0

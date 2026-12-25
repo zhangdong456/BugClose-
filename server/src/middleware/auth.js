@@ -32,11 +32,11 @@ function adminOnly(req, res, next) {
   next();
 }
 
-async function isProjectMember(projectId, userId) {
+async function isProjectMember(projectId, userId, transaction) {
   const pid = parsePositiveInt(projectId);
   const uid = parsePositiveInt(userId);
   if (!pid || !uid) return false;
-  const row = await ProjectMember.findOne({ where: { projectId: pid, userId: uid } });
+  const row = await ProjectMember.findOne({ where: { projectId: pid, userId: uid }, transaction });
   return !!row;
 }
 

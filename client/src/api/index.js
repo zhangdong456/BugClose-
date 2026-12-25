@@ -61,8 +61,8 @@ export const pauseIssue = (id) => http.post(`/issues/${id}/pause`)
 export const completeIssue = (id) => http.post(`/issues/${id}/complete`)
 export const reviewIssue = (id, approved, comment) =>
   http.post(`/issues/${id}/review`, { approved, comment: comment || undefined })
-export const assignIssue = (id, assigneeId) =>
-  http.post(`/issues/${id}/assign`, { assigneeId })
+export const assignIssue = (id, assigneeId, expectedStatus, expectedAssigneeId) =>
+  http.post(`/issues/${id}/assign`, { assigneeId, expectedStatus, expectedAssigneeId })
 export const closeIssue = (id) => http.post(`/issues/${id}/close`)
 export const reopenIssue = (id) => http.post(`/issues/${id}/reopen`)
 export const deleteIssue = (id) => http.delete(`/issues/${id}`)

@@ -24,10 +24,10 @@ const issueIncludes = [
   { model: User, as: 'updater', attributes: ['displayName'] },
 ];
 
-async function loadIssue(rawId) {
+async function loadIssue(rawId, transaction) {
   const id = parsePositiveInt(rawId);
   if (!id) return null;
-  return Issue.findByPk(id, { include: issueIncludes });
+  return Issue.findByPk(id, { include: issueIncludes, transaction });
 }
 
 // 校验当前用户可访问该问题所属项目（admin 或项目成员）
@@ -231,6 +231,51 @@ router.post('/projects/:id/issues', async (req, res) => {
 
 // ---------- 单问题操作（/api/issues/:id） ----------
 
+// 同一问题的编辑、转交和状态操作串行校验。先锁问题行，再判断当前处理人和状态，
+// 问题与日志一并提交，避免并发完成/转交产生互相矛盾的状态或遗漏历史记录。
+function changeIssue(apply) {
+  return async (req, res) => {
+    const id = parsePositiveInt(req.params.id);
+    if (!id) return res.status(404).json({ message: '问题不存在' });
+    const user = req.user;
+    const result = await sequelize.transaction(async (transaction) => {
+      const issue = await Issue.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!issue) return { status: 404, message: '问题不存在' };
+      if (user.role !== 'admin' && !(await isProjectMember(issue.projectId, user.id, transaction))) {
+        return { status: 403, message: '无权限访问该项目' };
+      }
+      const entries = [];
+      const log = (action, detail) => {
+        entries.push({ issueId: id, userId: user.id, action, detail: detail.slice(0, 500) });
+      };
+      const error = await apply({ issue, user, body: req.body || {}, transaction, log });
+      if (error) return error;
+      issue.updatedBy = user.id;
+      await issue.save({ transaction });
+      await IssueLog.bulkCreate(entries, { transaction });
+      return { issue: toIssueJson(await loadIssue(id, transaction)) };
+    });
+    if (result.status) return res.status(result.status).json({ message: result.message });
+    res.json(result);
+  };
+}
+
+// v12 及以前手动转交只改了处理人。仅承认最后一次流转确为手动指派/转交的旧单，
+// 不把正常的自动交回审核、审核通过或已关闭单当作新一轮工作。读取时不写库。
+const FLOW_ACTIONS = ['转交', '指派', '完成，提交审核', '自动转交', '审核通过', '审核打回', '关闭问题', '重新开启'];
+async function hasLegacyTransfer(issue, { logs, transaction } = {}) {
+  if (!issue.assigneeId || !['待审核', '已解决'].includes(issue.status)) return false;
+  const last = logs
+    ? logs.find((entry) => FLOW_ACTIONS.includes(entry.action))
+    : await IssueLog.findOne({
+      attributes: ['action'],
+      where: { issueId: issue.id, action: { [Op.in]: FLOW_ACTIONS } },
+      order: [['id', 'DESC']],
+      transaction,
+    });
+  return last?.action === '转交' || last?.action === '指派';
+}
+
 // GET /api/issues/:id
 router.get('/issues/:id', async (req, res) => {
   const issue = await loadIssue(req.params.id);
@@ -255,6 +300,7 @@ router.get('/issues/:id', async (req, res) => {
     }),
   ]);
   const issueJson = { ...toIssueJson(issue), projectName: project ? project.name : null };
+  if (await hasLegacyTransfer(issue, { logs })) issueJson.hasLegacyTransfer = true;
   delete issueJson.attachmentCount;
   res.json({
     issue: issueJson,
@@ -276,45 +322,42 @@ router.get('/issues/:id', async (req, res) => {
   });
 });
 
-// PUT /api/issues/:id（提交人 / 处理人 / admin）
-router.put('/issues/:id', async (req, res) => {
-  const issue = await loadIssue(req.params.id);
-  if (!issue) return res.status(404).json({ message: '问题不存在' });
-  if (!(await checkIssueAccess(req, res, issue))) return;
-  const isOwner = req.user.role === 'admin' || issue.reporterId === req.user.id || issue.assigneeId === req.user.id;
-  if (!isOwner) return res.status(403).json({ message: '只有提交人、处理人或管理员可以编辑问题' });
-  const { title, type, severity, description, planDate, dueDate } = req.body || {};
+// PUT /api/issues/:id（所有项目成员 / admin）。状态、处理人等仍须走专用接口。
+router.put('/issues/:id', changeIssue(({ issue, body, log }) => {
+  const { title, type, severity, description, planDate, dueDate, original } = body;
+  // 新版编辑器只提交改动字段及其原值。按字段比对，避免多人编辑互相覆盖，兼容旧请求。
+  const fields = ['title', 'type', 'severity', 'description', 'planDate', 'dueDate'];
+  if (original && fields.some((key) => body[key] !== undefined && original[key] !== undefined &&
+      original[key] !== issue[key] && body[key] !== issue[key])) {
+    return { status: 409, message: '要保存的字段已被他人修改，请复制你的修改后重新打开问题核对' };
+  }
   if (title !== undefined) {
-    if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ message: '标题不能为空' });
-    if (title.length > 200) return res.status(400).json({ message: '标题不能超过 200 个字符' });
+    if (typeof title !== 'string' || !title.trim()) return { status: 400, message: '标题不能为空' };
+    if (title.length > 200) return { status: 400, message: '标题不能超过 200 个字符' };
     issue.title = title.trim();
   }
   if (type !== undefined) {
-    if (!TYPES.includes(type)) return res.status(400).json({ message: '问题类型不合法' });
+    if (!TYPES.includes(type)) return { status: 400, message: '问题类型不合法' };
     issue.type = type;
   }
   if (severity !== undefined) {
-    if (!SEVERITIES.includes(severity)) return res.status(400).json({ message: '严重程度不合法' });
+    if (!SEVERITIES.includes(severity)) return { status: 400, message: '严重程度不合法' };
     issue.severity = severity;
   }
   if (description !== undefined) {
-    if (description !== null && String(description).length > 2000) return res.status(400).json({ message: '描述不能超过 2000 个字符' });
+    if (description !== null && String(description).length > 2000) return { status: 400, message: '描述不能超过 2000 个字符' };
     issue.description = description || '';
   }
   if (planDate !== undefined) {
-    if (planDate && !isValidDateOnly(planDate)) return res.status(400).json({ message: '计划日期格式不合法（需为 YYYY-MM-DD）' });
+    if (planDate && !isValidDateOnly(planDate)) return { status: 400, message: '计划日期格式不合法（需为 YYYY-MM-DD）' };
     issue.planDate = planDate || null;
   }
   if (dueDate !== undefined) {
-    if (dueDate && !isValidDateOnly(dueDate)) return res.status(400).json({ message: '截止日期格式不合法（需为 YYYY-MM-DD）' });
+    if (dueDate && !isValidDateOnly(dueDate)) return { status: 400, message: '截止日期格式不合法（需为 YYYY-MM-DD）' };
     issue.dueDate = dueDate || null;
   }
-  issue.updatedBy = req.user.id;
-  await issue.save();
-  await writeLog(issue.id, req.user.id, '编辑问题', `编辑问题 #${issue.seq}`);
-  const full = await loadIssue(issue.id);
-  res.json({ issue: toIssueJson(full) });
-});
+  log('编辑问题', `编辑问题 #${issue.seq}`);
+}));
 
 // POST /api/issues/:id/comments（项目成员）
 router.post('/issues/:id/comments', async (req, res) => {
@@ -339,163 +382,118 @@ router.post('/issues/:id/comments', async (req, res) => {
   });
 });
 
-// POST /api/issues/:id/start（当前处理人或 admin，且 status=未解决、workStatus=未开始）
-router.post('/issues/:id/start', async (req, res) => {
-  const issue = await loadIssue(req.params.id);
-  if (!issue) return res.status(404).json({ message: '问题不存在' });
-  if (!(await checkIssueAccess(req, res, issue))) return;
-  if (req.user.role !== 'admin' && issue.assigneeId !== req.user.id) {
-    return res.status(403).json({ message: '只有当前处理人可以开始工作' });
+// 仅在旧版已转交的问题真正开始或完成时才接续这一轮，不批量修改旧数据。
+async function prepareWork({ issue, user, transaction, log }, action) {
+  if (user.role !== 'admin' && issue.assigneeId !== user.id) {
+    return { status: 403, message: `只有当前处理人可以${action}` };
   }
-  if (issue.status !== '未解决') return res.status(400).json({ message: '只有未解决的问题才能开始工作' });
-  if (issue.workStatus !== '未开始') return res.status(400).json({ message: '当前工作状态不能开始工作' });
-  issue.workStatus = '进行中';
-  issue.updatedBy = req.user.id;
-  await issue.save();
-  await writeLog(issue.id, req.user.id, '开始工作', `开始处理问题 #${issue.seq}`);
-  const full = await loadIssue(issue.id);
-  res.json({ issue: toIssueJson(full) });
-});
-
-// POST /api/issues/:id/pause（当前处理人或 admin，进行中 → 未开始）
-router.post('/issues/:id/pause', async (req, res) => {
-  const issue = await loadIssue(req.params.id);
-  if (!issue) return res.status(404).json({ message: '问题不存在' });
-  if (!(await checkIssueAccess(req, res, issue))) return;
-  if (req.user.role !== 'admin' && issue.assigneeId !== req.user.id) {
-    return res.status(403).json({ message: '只有当前处理人可以暂停工作' });
+  if (issue.status === '未解决') return;
+  if (!(await hasLegacyTransfer(issue, { transaction }))) {
+    return { status: 400, message: `只有未解决的问题才能${action}` };
   }
-  if (issue.workStatus !== '进行中') return res.status(400).json({ message: '当前工作状态不能暂停工作' });
-  issue.workStatus = '未开始';
-  issue.updatedBy = req.user.id;
-  await issue.save();
-  await writeLog(issue.id, req.user.id, '暂停工作', `暂停处理问题 #${issue.seq}`);
-  const full = await loadIssue(issue.id);
-  res.json({ issue: toIssueJson(full) });
-});
-
-// POST /api/issues/:id/complete（当前处理人或 admin，且 status=未解决）
-router.post('/issues/:id/complete', async (req, res) => {
-  const issue = await loadIssue(req.params.id);
-  if (!issue) return res.status(404).json({ message: '问题不存在' });
-  if (!(await checkIssueAccess(req, res, issue))) return;
-  if (req.user.role !== 'admin' && issue.assigneeId !== req.user.id) {
-    return res.status(403).json({ message: '只有当前处理人可以标记完成' });
-  }
-  if (issue.status !== '未解决') return res.status(400).json({ message: '只有未解决的问题才能标记完成' });
-  issue.status = '待审核';
-  // 任务已完成（待审核）：workStatus 绝不能停留「进行中」，无条件回未开始
-  issue.workStatus = '未开始';
-  issue.updatedBy = req.user.id;
-  // 新增需求：完成后自动转交给提交人（处理人变更为提交人）
-  const autoTransfer = issue.reporterId && issue.assigneeId !== issue.reporterId;
-  if (autoTransfer) {
-    issue.assigneeId = issue.reporterId;
-  }
-  await issue.save();
-  await writeLog(issue.id, req.user.id, '完成，提交审核', `问题 #${issue.seq} 提交审核`);
-  if (autoTransfer) {
-    const reporterName = issue.reporter ? issue.reporter.displayName : '';
-    await writeLog(issue.id, req.user.id, '自动转交', `完成后自动转交给提交人 ${reporterName}`);
-  }
-  const full = await loadIssue(issue.id);
-  res.json({ issue: toIssueJson(full) });
-});
-
-// POST /api/issues/:id/review（提交人或 admin，且 status=待审核）
-router.post('/issues/:id/review', async (req, res) => {
-  const issue = await loadIssue(req.params.id);
-  if (!issue) return res.status(404).json({ message: '问题不存在' });
-  if (!(await checkIssueAccess(req, res, issue))) return;
-  if (req.user.role !== 'admin' && issue.reporterId !== req.user.id) {
-    return res.status(403).json({ message: '只有提交人可以审核' });
-  }
-  if (issue.status !== '待审核') return res.status(400).json({ message: '只有待审核的问题才能审核' });
-  const { approved, comment } = req.body || {};
-  if (approved) {
-    issue.status = '已解决';
-    // 已解决：workStatus 绝不能为「进行中」
-    issue.workStatus = '未开始';
-  } else {
-    issue.status = '未解决';
-  }
-  issue.updatedBy = req.user.id;
-  await issue.save();
-  if (approved) {
-    await writeLog(issue.id, req.user.id, '审核通过', comment ? `审核通过：${comment}` : '审核通过');
-  } else {
-    await writeLog(issue.id, req.user.id, '审核打回', comment ? `审核打回：${comment}` : '审核打回');
-  }
-  const full = await loadIssue(issue.id);
-  res.json({ issue: toIssueJson(full) });
-});
-
-// POST /api/issues/:id/assign（仅当前处理人或提交人或 admin，2026-07-22 收紧；处理人变化时 workStatus→未开始）
-router.post('/issues/:id/assign', async (req, res) => {
-  const issue = await loadIssue(req.params.id);
-  if (!issue) return res.status(404).json({ message: '问题不存在' });
-  if (!(await checkIssueAccess(req, res, issue))) return;
-  if (req.user.role !== 'admin' && issue.assigneeId !== req.user.id && issue.reporterId !== req.user.id) {
-    return res.status(403).json({ message: '只有当前处理人或提交人可以转交/指派该问题' });
-  }
-  const assigneeId = parsePositiveInt(req.body && req.body.assigneeId);
-  if (!assigneeId) return res.status(400).json({ message: '请选择有效的处理人' });
-  const target = await User.findByPk(assigneeId);
-  if (!target) return res.status(404).json({ message: '用户不存在' });
-  if (!(await isProjectMember(issue.projectId, target.id))) {
-    return res.status(400).json({ message: '处理人必须是项目成员' });
-  }
-  const changed = issue.assigneeId !== target.id;
-  const isTransfer = changed && issue.assigneeId !== null;
-  issue.assigneeId = target.id;
-  if (changed) issue.workStatus = '未开始';
-  issue.updatedBy = req.user.id;
-  await issue.save();
-  await writeLog(
-    issue.id, req.user.id,
-    isTransfer ? '转交' : '指派',
-    `${isTransfer ? '转交给' : '指派给'} ${target.displayName}`
-  );
-  const full = await loadIssue(issue.id);
-  res.json({ issue: toIssueJson(full) });
-});
-
-// POST /api/issues/:id/close（提交人或 admin，且 status≠已关闭）
-router.post('/issues/:id/close', async (req, res) => {
-  const issue = await loadIssue(req.params.id);
-  if (!issue) return res.status(404).json({ message: '问题不存在' });
-  if (!(await checkIssueAccess(req, res, issue))) return;
-  if (req.user.role !== 'admin' && issue.reporterId !== req.user.id) {
-    return res.status(403).json({ message: '只有提交人或管理员可以关闭问题' });
-  }
-  if (issue.status === '已关闭') return res.status(400).json({ message: '问题已关闭' });
-  issue.status = '已关闭';
-  // 已关闭：workStatus 绝不能为「进行中」（进行中直接关闭的场景）
-  issue.workStatus = '未开始';
-  issue.updatedBy = req.user.id;
-  await issue.save();
-  await writeLog(issue.id, req.user.id, '关闭问题', `关闭问题 #${issue.seq}`);
-  const full = await loadIssue(issue.id);
-  res.json({ issue: toIssueJson(full) });
-});
-
-// POST /api/issues/:id/reopen（提交人或 admin，且 status=已关闭）
-router.post('/issues/:id/reopen', async (req, res) => {
-  const issue = await loadIssue(req.params.id);
-  if (!issue) return res.status(404).json({ message: '问题不存在' });
-  if (!(await checkIssueAccess(req, res, issue))) return;
-  if (req.user.role !== 'admin' && issue.reporterId !== req.user.id) {
-    return res.status(403).json({ message: '只有提交人或管理员可以重新开启问题' });
-  }
-  if (issue.status !== '已关闭') return res.status(400).json({ message: '只有已关闭的问题才能重新开启' });
+  log('继续处理', `接续旧版转交的问题 #${issue.seq}（原状态：${issue.status}）`);
   issue.status = '未解决';
   issue.workStatus = '未开始';
-  issue.updatedBy = req.user.id;
-  await issue.save();
-  await writeLog(issue.id, req.user.id, '重新开启', `重新开启问题 #${issue.seq}`);
-  const full = await loadIssue(issue.id);
-  res.json({ issue: toIssueJson(full) });
-});
+}
+
+router.post('/issues/:id/start', changeIssue(async (ctx) => {
+  const error = await prepareWork(ctx, '开始工作');
+  if (error) return error;
+  const { issue, log } = ctx;
+  if (issue.workStatus !== '未开始') return { status: 400, message: '当前工作状态不能开始工作' };
+  issue.workStatus = '进行中';
+  log('开始工作', `开始处理问题 #${issue.seq}`);
+}));
+
+router.post('/issues/:id/pause', changeIssue(({ issue, user, log }) => {
+  if (user.role !== 'admin' && issue.assigneeId !== user.id) {
+    return { status: 403, message: '只有当前处理人可以暂停工作' };
+  }
+  if (issue.workStatus !== '进行中') return { status: 400, message: '当前工作状态不能暂停工作' };
+  issue.workStatus = '未开始';
+  log('暂停工作', `暂停处理问题 #${issue.seq}`);
+}));
+
+router.post('/issues/:id/complete', changeIssue(async (ctx) => {
+  const error = await prepareWork(ctx, '标记完成');
+  if (error) return error;
+  const { issue, transaction, log } = ctx;
+  // 完成自动回到开单人审核。只有手动指派才会开启新一轮工作。
+  issue.status = '待审核';
+  issue.workStatus = '未开始';
+  log('完成，提交审核', `问题 #${issue.seq} 提交审核`);
+  if (issue.reporterId && issue.assigneeId !== issue.reporterId) {
+    issue.assigneeId = issue.reporterId;
+    const reporter = await User.findByPk(issue.reporterId, { attributes: ['displayName'], transaction });
+    log('自动转交', `完成后自动转交给提交人 ${reporter?.displayName || ''}`);
+  }
+}));
+
+router.post('/issues/:id/review', changeIssue(({ issue, user, body, log }) => {
+  if (user.role !== 'admin' && issue.reporterId !== user.id) {
+    return { status: 403, message: '只有提交人可以审核' };
+  }
+  if (issue.status !== '待审核') return { status: 400, message: '只有待审核的问题才能审核' };
+  const { approved, comment } = body;
+  issue.status = approved ? '已解决' : '未解决';
+  issue.workStatus = '未开始';
+  const action = approved ? '审核通过' : '审核打回';
+  log(action, comment ? `${action}：${comment}` : action);
+}));
+
+router.post('/issues/:id/assign', changeIssue(async ({ issue, user, body, transaction, log }) => {
+  const canReopen = user.role === 'admin' || issue.reporterId === user.id;
+  if (!canReopen && issue.assigneeId !== user.id) {
+    return { status: 403, message: '只有当前处理人或提交人可以转交/指派该问题' };
+  }
+  if (issue.status === '已关闭' && !canReopen) {
+    return { status: 403, message: '只有提交人或管理员可以转交并重新开启已关闭的问题' };
+  }
+  if ((body.expectedStatus !== undefined && body.expectedStatus !== issue.status) ||
+      (body.expectedAssigneeId !== undefined && body.expectedAssigneeId !== issue.assigneeId)) {
+    return { status: 409, message: '问题状态或处理人已变更，请重新打开问题核对后再转交' };
+  }
+  const assigneeId = parsePositiveInt(body.assigneeId);
+  if (!assigneeId) return { status: 400, message: '请选择有效的处理人' };
+  const target = await User.findByPk(assigneeId, { transaction });
+  if (!target) return { status: 404, message: '用户不存在' };
+  if (!(await isProjectMember(issue.projectId, target.id, transaction))) {
+    return { status: 400, message: '处理人必须是项目成员' };
+  }
+  const previousStatus = issue.status;
+  const changed = issue.assigneeId !== target.id;
+  const isTransfer = changed && issue.assigneeId !== null;
+  // 待审核、已解决、已关闭即便选回原处理人也要恢复工作；进行中重复选同一人保留进度。
+  if (changed || previousStatus !== '未解决') {
+    issue.status = '未解决';
+    issue.workStatus = '未开始';
+  }
+  issue.assigneeId = target.id;
+  if (previousStatus === '已关闭') log('重新开启', `重新开启问题 #${issue.seq}`);
+  const action = isTransfer ? '转交' : '指派';
+  const note = previousStatus === '未解决' ? '' : `（${previousStatus} → 未解决）`;
+  log(action, `${action}给 ${target.displayName}${note}`);
+}));
+
+router.post('/issues/:id/close', changeIssue(({ issue, user, log }) => {
+  if (user.role !== 'admin' && issue.reporterId !== user.id) {
+    return { status: 403, message: '只有提交人或管理员可以关闭问题' };
+  }
+  if (issue.status === '已关闭') return { status: 400, message: '问题已关闭' };
+  issue.status = '已关闭';
+  issue.workStatus = '未开始';
+  log('关闭问题', `关闭问题 #${issue.seq}`);
+}));
+
+router.post('/issues/:id/reopen', changeIssue(({ issue, user, log }) => {
+  if (user.role !== 'admin' && issue.reporterId !== user.id) {
+    return { status: 403, message: '只有提交人或管理员可以重新开启问题' };
+  }
+  if (issue.status !== '已关闭') return { status: 400, message: '只有已关闭的问题才能重新开启' };
+  issue.status = '未解决';
+  issue.workStatus = '未开始';
+  log('重新开启', `重新开启问题 #${issue.seq}`);
+}));
 
 // DELETE /api/issues/:id（仅 admin，彻底删除：评论/日志/附件一并清除，不可恢复）
 router.delete('/issues/:id', async (req, res) => {
@@ -579,14 +577,12 @@ router.post('/issues/:id/attachments', attachmentUpload, async (req, res) => {
   res.json({ attachments: saved.map(toAttachmentJson) });
 });
 
-// PUT /api/issues/:id/attachments/order（提交人/处理人/admin，2026-07-26 新增）
+// PUT /api/issues/:id/attachments/order（跟随问题编辑权限，删除附件仍限上传者或管理员）
 // 编辑问题拖拽排序后持久化：body { ids: [attachmentId...] } 按数组顺序重排 sort（1..N）
 router.put('/issues/:id/attachments/order', async (req, res) => {
   const issue = await loadIssue(req.params.id);
   if (!issue) return res.status(404).json({ message: '问题不存在' });
   if (!(await checkIssueAccess(req, res, issue))) return;
-  const isOwner = req.user.role === 'admin' || issue.reporterId === req.user.id || issue.assigneeId === req.user.id;
-  if (!isOwner) return res.status(403).json({ message: '只有提交人、处理人或管理员可以调整附件顺序' });
   const { ids } = req.body || {};
   if (!Array.isArray(ids) || ids.length > 500) return res.status(400).json({ message: 'ids 必须是长度 ≤500 的数组' });
   if (ids.length === 0) return res.json({ message: 'ok' });

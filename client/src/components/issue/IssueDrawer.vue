@@ -13,8 +13,8 @@
         <div class="drawer-top">
           <div class="actions">
             <el-button size="small" :icon="ChatDotRound" @click="goComment">评论</el-button>
-            <el-button v-if="canAssign" size="small" :icon="Position" :disabled="acting" @click="assignVisible = true">
-              {{ issue.assigneeId ? '转交' : '指派' }}
+            <el-button v-if="canAssign" size="small" :icon="Position" :disabled="acting" @click="openAssign">
+              {{ assignLabel }}
             </el-button>
             <el-button v-if="canStart" size="small" type="primary" plain :icon="VideoPlay" :disabled="acting" @click="doStart">
               开始工作
@@ -191,13 +191,16 @@
     </div>
 
     <!-- 指派 / 转交 -->
-    <el-dialog v-model="assignVisible" :title="issue?.assigneeId ? '转交问题' : '指派处理人'" width="380px" append-to-body>
+    <el-dialog v-model="assignVisible" :title="assignLabel + '问题'" width="380px" append-to-body>
+      <p v-if="issue && issue.status !== '未解决'" class="assign-tip">
+        确定后，问题将从「{{ issue.status }}」恢复为「未解决」，由所选成员重新处理。
+      </p>
       <el-select v-model="assignTarget" placeholder="选择项目成员" style="width: 100%">
         <el-option v-for="m in members" :key="m.id" :label="m.displayName" :value="m.id" />
       </el-select>
       <template #footer>
         <el-button @click="assignVisible = false">取消</el-button>
-        <el-button type="primary" :disabled="!assignTarget" :loading="acting" @click="doAssign">确定</el-button>
+        <el-button type="primary" :disabled="!assignTarget" :loading="acting" @click="doAssign">{{ canReopen ? '确认转交并重开' : '确定' }}</el-button>
       </template>
     </el-dialog>
 
@@ -311,7 +314,7 @@
                   </div>
                 </el-upload>
               </div>
-              <div class="tip">已上传图片可直接拖拽重排、删除；双击可放大查看；新图片点「保存」后按当前顺序上传；点击框内空白处可 Ctrl+V 继续粘贴</div>
+              <div class="tip">拖拽可排序，双击可放大查看。仅上传者或管理员可删除已上传图片。新图片点「保存」后上传，点击框内空白处可 Ctrl+V 继续粘贴。</div>
             </template>
           </div>
         </el-form-item>
@@ -385,6 +388,7 @@ const assignTarget = ref(null)
 
 const editVisible = ref(false)
 const editForm = reactive({ title: '', type: '', severity: '', description: '', planDate: null, dueDate: null })
+let originalFields = {}
 
 // 编辑弹窗里的附件/图片队列（新文件先排队、保存时随问题一并上传）
 const editFiles = ref([])
@@ -431,18 +435,21 @@ const isReporter = computed(() => issue.value && issue.value.reporterId === me.v
 const isAssignee = computed(() => issue.value && issue.value.assigneeId && issue.value.assigneeId === me.value?.id)
 const isMember = computed(() => props.members.some((m) => m.id === me.value?.id))
 
-// 2026-07-22 收紧：转交/指派仅当前处理人或提交人（或 admin）可操作
-const canAssign = computed(() => issue.value && (isAssignee.value || isReporter.value || isAdmin.value))
+// 已关闭问题转交即重开，沿用单独重开时的权限。
+const canAssign = computed(() => issue.value && (isReporter.value || isAdmin.value ||
+  (isAssignee.value && issue.value.status !== '已关闭')))
+const assignLabel = computed(() => {
+  if (issue.value?.status === '已关闭') return '转交并重开'
+  return issue.value?.assigneeId ? '转交' : '指派'
+})
+const canComplete = computed(() => issue.value && (isAssignee.value || isAdmin.value) &&
+  (issue.value.status === '未解决' || issue.value.hasLegacyTransfer === true))
 const canStart = computed(
-  () => issue.value && (isAssignee.value || isAdmin.value) &&
-    issue.value.workStatus === '未开始' && issue.value.status === '未解决'
+  () => canComplete.value && issue.value.workStatus === '未开始'
 )
 // 暂停：进行中 → 未开始（与 canStart 互斥，出现在原「开始工作」位置）
 const canPause = computed(
   () => issue.value && (isAssignee.value || isAdmin.value) && issue.value.workStatus === '进行中'
-)
-const canComplete = computed(
-  () => issue.value && (isAssignee.value || isAdmin.value) && issue.value.status === '未解决'
 )
 const canReview = computed(
   () => issue.value && (isReporter.value || isAdmin.value) && issue.value.status === '待审核'
@@ -453,7 +460,7 @@ const canClose = computed(
 const canReopen = computed(
   () => issue.value && (isReporter.value || isAdmin.value) && issue.value.status === '已关闭'
 )
-const canEdit = computed(() => issue.value && (isReporter.value || isAssignee.value || isAdmin.value))
+const canEdit = computed(() => issue.value && (isMember.value || isAdmin.value))
 
 // 图片与附件分区：图片走画廊预览，其余走文件列表
 const imageAttachments = computed(() => attachments.value.filter((a) => isImageMime(a.mime, a.filename)))
@@ -610,11 +617,17 @@ async function doDelete() {
   }
 }
 
+function openAssign() {
+  assignTarget.value = null
+  assignVisible.value = true
+}
+
 async function doAssign() {
   acting.value = true
   try {
-    await assignIssue(issue.value.id, assignTarget.value)
-    ElMessage.success('指派成功')
+    const { id, status, assigneeId } = issue.value
+    await assignIssue(id, assignTarget.value, status, assigneeId)
+    ElMessage.success(status === '已关闭' ? '已重新开启并转交' : '指派成功')
     assignVisible.value = false
     assignTarget.value = null
     refresh()
@@ -628,8 +641,9 @@ function openEdit() {
   editForm.type = issue.value.type
   editForm.severity = issue.value.severity
   editForm.description = issue.value.description || ''
-  editForm.planDate = issue.value.planDate ? formatDate(issue.value.planDate) : null
-  editForm.dueDate = issue.value.dueDate ? formatDate(issue.value.dueDate) : null
+  editForm.planDate = issue.value.planDate || null
+  editForm.dueDate = issue.value.dueDate || null
+  originalFields = { ...editForm }
   editFiles.value = []
   editImageItems.value.forEach((img) => { if (img.kind === 'new') URL.revokeObjectURL(img.url) })
   // 已上传图片进入可编辑列表（可重排/删除），与详情画廊同顺序
@@ -727,15 +741,20 @@ async function doEdit() {
   }
   acting.value = true
   try {
-    await updateIssue(issue.value.id, {
-      title: editForm.title,
-      type: editForm.type,
-      severity: editForm.severity,
-      description: editForm.description,
-      // 日期功能被外部配置关闭时不提交这两个字段（保留原值）
-      planDate: appConfig.showPlanDueDates ? editForm.planDate || null : undefined,
-      dueDate: appConfig.showPlanDueDates ? editForm.dueDate || null : undefined
-    })
+    // 只提交自己改过的字段。编辑期间其他成员修改的内容不应被旧表单覆盖。
+    const changes = {}
+    const original = {}
+    for (const key of Object.keys(originalFields)) {
+      const isDate = key === 'planDate' || key === 'dueDate'
+      if (isDate && !appConfig.showPlanDueDates) continue
+      const next = isDate ? editForm[key] || null : editForm[key]
+      if (next === originalFields[key]) continue
+      changes[key] = next
+      original[key] = originalFields[key]
+    }
+    if (Object.keys(changes).length) {
+      await updateIssue(issue.value.id, { ...changes, original })
+    }
     // 附件队列随保存一并上传
     if (editFiles.value.length) {
       try {
@@ -844,6 +863,12 @@ async function removeAttachment(att) {
 </script>
 
 <style scoped>
+.assign-tip {
+  margin: 0 0 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-regular);
+}
+
 .drawer-body {
   height: 100%;
   display: flex;

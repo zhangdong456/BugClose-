@@ -378,8 +378,20 @@ async function main() {
 
   // ---------- 编辑权限 ----------
   console.log('[编辑权限]');
-  r = await api('PUT', `/api/issues/${issue2.id}`, { token: tokB, body: { title: '越权修改' } });
-  ok('非提交人/处理人编辑返回 403', r.status === 403);
+  r = await api('PUT', `/api/issues/${issue2.id}`, { token: tokC, body: { title: '越权修改' } });
+  ok('非项目成员编辑返回 403', r.status === 403);
+  r = await api('PUT', `/api/issues/${issue2.id}`, { token: tokB, body: {
+    title: '成员补充标题', status: '已关闭', workStatus: '进行中', assigneeId: userB.id, reporterId: userB.id,
+  } });
+  ok('非提交人、非处理人的成员可编辑，不能借此改处理人、提交人或状态', r.status === 200 &&
+    r.json.issue.title === '成员补充标题' && r.json.issue.assigneeId === null && r.json.issue.reporterId === userA.id &&
+    r.json.issue.status === '未解决' && r.json.issue.workStatus === '未开始' && r.json.issue.updatedByName === '李四');
+  r = await api('PUT', `/api/issues/${issue2.id}`, { token: tokA, body: { title: '旧窗口修改', original: { title: issue2.title } } });
+  ok('旧窗口覆盖他人已修改字段返回 409', r.status === 409);
+  r = await api('PUT', `/api/issues/${issue2.id}`, { token: tokA, body: { description: '补充说明', original: { description: issue2.description } } });
+  ok('修改其他字段保留最新标题', r.status === 200 && r.json.issue.title === '成员补充标题' && r.json.issue.description === '补充说明');
+  r = await api('PUT', `/api/issues/${issue1.id}/attachments/order`, { token: tokB, body: { ids: [attPng.id, attTxt.id] } });
+  ok('普通成员可在编辑已关闭工单时保存图片顺序', r.status === 200);
   r = await api('PUT', `/api/issues/${issue2.id}`, { token: tokA, body: { title: null } });
   ok('编辑问题传入 title=null 返回 400', r.status === 400);
   r = await api('PUT', `/api/issues/${issue2.id}`, { token: tokA, body: { severity: '紧急', title: '优化首页加载速度' } });
@@ -549,6 +561,62 @@ async function main() {
   ok('管理员可以重开其他人创建的已关闭任务', r.status === 200 && r.json.issue.status === '未解决' && r.json.issue.workStatus === '未开始');
   await api('POST', `/api/issues/${j5.id}/close`, { token: tokA });
 
+  // 同一张带评论和附件的旧单，经多轮转交后仍应保留原始内容和每次完成记录。
+  console.log('[转交后继续处理]');
+  const ticket = `/api/issues/${issue1.id}`;
+  const act = (token, action, body) => api('POST', `${ticket}/${action}`, { token, body });
+  const assign = (token, who) => act(token, 'assign', { assigneeId: who.id });
+  const ready = (result, who) => result.status === 200 && result.json.issue.assigneeId === who.id &&
+    result.json.issue.status === '未解决' && result.json.issue.workStatus === '未开始';
+  const before = (await api('GET', ticket, { token: tokA })).json;
+  r = await assign(tokA, userC);
+  ok('已关闭工单转交非成员失败', r.status === 400);
+  r = await api('GET', ticket, { token: tokA });
+  ok('无效转交不重开、不写日志', r.json.issue.status === '已关闭' && r.json.logs.length === before.logs.length);
+  await api('POST', `/api/projects/${proj.id}/members`, { token: admin, body: { userId: userC.id } });
+  ok('开单人转交已关闭单给 B，直接重开', ready(await assign(tokA, userB), userB));
+  r = await act(tokB, 'complete');
+  ok('曾完成过的 B 可再次直接完成，自动交 A 审核', r.status === 200 && r.json.issue.status === '待审核' && r.json.issue.assigneeId === userA.id);
+  ok('A 将待审核单转交 C，恢复未解决、未开始', ready(await assign(tokA, userC), userC));
+  r = await act(tokA, 'review', { approved: true });
+  ok('重新转交后不能沿用上轮审核', r.status === 400);
+  r = await act(tokB, 'complete');
+  ok('历史处理人不能代 C 完成', r.status === 403);
+  r = await act(tokC, 'start');
+  ok('C 可开始测试', r.status === 200 && r.json.issue.workStatus === '进行中' && r.json.issue.status === '未解决');
+  r = await assign(tokA, userC);
+  ok('重复指派正在工作的同一人不打断进度', r.status === 200 && r.json.issue.workStatus === '进行中');
+  r = await act(tokC, 'complete');
+  ok('C 测试完成后自动回到 A 待审核', r.status === 200 && r.json.issue.assigneeId === userA.id &&
+    r.json.issue.status === '待审核' && r.json.issue.workStatus === '未开始');
+  await act(tokA, 'review', { approved: true });
+  ok('审核通过后再次转给 B 也可继续处理', ready(await assign(tokA, userB), userB));
+  await act(tokA, 'close');
+  r = await act(tokA, 'assign', { assigneeId: userC.id, expectedStatus: '未解决' });
+  ok('旧页面转交不能意外重开已关闭单', r.status === 409);
+  r = await assign(tokB, userC);
+  ok('非开单人的原处理人不能借转交重开已关闭单', r.status === 403);
+  r = await api('PUT', ticket, { token: tokC, body: { description: '第三人补充说明' } });
+  ok('普通成员可编辑已关闭单，保持关闭和原指派', r.status === 200 && r.json.issue.description === '第三人补充说明' &&
+    r.json.issue.status === '已关闭' && r.json.issue.assigneeId === userB.id);
+  ok('关闭后转给原处理人也能重新开始', ready(await assign(tokA, userB), userB));
+  await act(tokA, 'close');
+  ok('管理员可直接重开并转交', ready(await assign(admin, userC), userC));
+  r = await api('GET', `/api/projects/${proj.id}/issues?view=todo`, { token: tokC });
+  ok('重开后进入 C 的待办', r.json.list.some((i) => i.id === issue1.id));
+  const simultaneous = await Promise.all([act(tokC, 'complete'), act(tokC, 'complete')]);
+  ok('并发完成只成功一次', simultaneous.map((x) => x.status).sort().join(',') === '200,403');
+  ok('待审核时 A 手动指派给自己也能开启新一轮', ready(await assign(tokA, userA), userA));
+  r = await api('GET', ticket, { token: tokA });
+  const after = r.json;
+  ok('转交保留编号、创建时间、日期、评论、附件和原有日志',
+    ['seq', 'reporterId', 'createdAt', 'title', 'planDate', 'dueDate'].every((k) => before.issue[k] === after.issue[k]) &&
+    JSON.stringify(before.comments) === JSON.stringify(after.comments) && JSON.stringify(before.attachments) === JSON.stringify(after.attachments) &&
+    JSON.stringify(before.logs) === JSON.stringify(after.logs.slice(-before.logs.length)));
+  const added = after.logs.slice(0, after.logs.length - before.logs.length);
+  ok('每轮完成和关闭后重开均有独立日志', added.filter((l) => l.action === '完成，提交审核').length === 3 &&
+    added.filter((l) => l.action === '重新开启').length === 3);
+
   // ---------- 彻底删除问题（仅 admin） ----------
   console.log('[彻底删除]');
   r = await api('DELETE', `/api/issues/${issue2.id}`, { token: tokA });
@@ -594,11 +662,39 @@ async function main() {
   r = await api('GET', `/api/issues/${j5.id}`, { token: admin });
   ok('级联删除后项目内问题返回 404', r.status === 404);
 
-  // ---------- 老图片自动压缩（2026-07-22 新增） ----------
-  console.log('[图片压缩]');
   // 本进程直连测试库造数据（require 前指向 bugtracker_test，绝不碰主库）
   process.env.DB_NAME = TEST_DB;
   const { sequelize: tseq, Issue: TIssue, Attachment: TAttachment } = require('../src/models');
+
+  // 在独立测试库中模拟 v12 手动转交保留旧状态的记录，确保升级无需回填数据。
+  console.log('[旧版转交兼容]');
+  for (const status of ['待审核', '已解决']) {
+    const created = await api('POST', `/api/projects/${proj.id}/issues`, {
+      token: tokA, body: { title: `旧版转交：${status}`, type: '任务', assigneeId: userA.id },
+    });
+    const id = created.json.issue.id;
+    const url = `/api/issues/${id}`;
+    await api('POST', url + '/complete', { token: tokA });
+    if (status === '已解决') await api('POST', url + '/review', { token: tokA, body: { approved: true } });
+    await api('POST', url + '/assign', { token: tokA, body: { assigneeId: userB.id } });
+    await TIssue.update({ status }, { where: { id } });
+    await api('POST', url + '/comments', { token: tokA, body: { content: '转交后补充' } });
+    r = await api('GET', url, { token: tokB });
+    ok(`旧版${status}转交可识别，查看不修改状态`, r.json.issue.hasLegacyTransfer === true &&
+      r.json.issue.status === status && (await TIssue.findByPk(id)).status === status);
+    if (status === '待审核') {
+      r = await api('POST', url + '/start', { token: tokB });
+      ok('旧版待审核转交可直接开始', r.status === 200 && r.json.issue.status === '未解决' && r.json.issue.workStatus === '进行中');
+    }
+    r = await api('POST', url + '/complete', { token: tokB });
+    ok(`旧版${status}转交可完成并回到 A`, r.status === 200 && r.json.issue.status === '待审核' && r.json.issue.assigneeId === userA.id);
+    r = await api('GET', url, { token: tokA });
+    ok('新一轮自动交回审核后，旧转交记录不再生效', !r.json.issue.hasLegacyTransfer &&
+      r.json.logs.filter((l) => l.action === '继续处理').length === 1);
+  }
+
+  // ---------- 老图片自动压缩（2026-07-22 新增） ----------
+  console.log('[图片压缩]');
   const Jimp = require('jimp');
   const path2 = require('path');
   const fs2 = require('fs');
