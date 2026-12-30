@@ -145,7 +145,7 @@ async function submit() {
 .cover-preview {
   width: 72px;
   height: 72px;
-  border-radius: 8px;
+  border-radius: 18px;
   overflow: hidden;
   flex-shrink: 0;
   display: flex;
@@ -154,7 +154,7 @@ async function submit() {
   color: #fff;
   font-size: 30px;
   font-weight: 700;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 12px rgba(48, 38, 24, 0.1), inset 0 0 0 1px rgba(0, 0, 0, 0.05);
 }
 .cover-preview img {
   width: 100%;
@@ -162,12 +162,12 @@ async function submit() {
   object-fit: cover;
 }
 .tip {
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
   margin-top: 6px;
 }
 .picked {
-  color: #0096e0;
+  color: var(--bc-accent-text);
   font-size: 12px;
   margin-top: 2px;
   max-width: 240px;

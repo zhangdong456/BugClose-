@@ -10,7 +10,7 @@
     @open="reset"
   >
     <div v-if="force" class="force-tip">
-      <el-icon color="#f6a13c"><WarningFilled /></el-icon>
+      <el-icon color="#c97a18"><WarningFilled /></el-icon>
       首次登录 / 密码已重置，请先修改密码后再使用系统
     </div>
     <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
@@ -87,12 +87,12 @@ async function submit() {
 .force-tip {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background: #fdf6ec;
-  border: 1px solid #faecd8;
-  color: #b88230;
-  border-radius: 6px;
-  padding: 8px 12px;
+  gap: 8px;
+  background: var(--bc-amber-soft);
+  border: 1px solid rgba(201, 122, 24, 0.2);
+  color: var(--bc-amber-text);
+  border-radius: 12px;
+  padding: 10px 14px;
   margin-bottom: 16px;
   font-size: 13px;
 }

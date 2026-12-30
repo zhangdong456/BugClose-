@@ -243,44 +243,56 @@ onMounted(async () => {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
 }
 
 .filters {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   align-items: center;
 }
 
 .table-card {
-  padding: 12px 16px 16px;
+  padding: 10px 14px 16px;
 }
 
 .seq {
-  color: #0096e0;
+  font-family: var(--bc-mono);
+  color: var(--bc-ink-3);
+  font-size: 12.5px;
   font-weight: 600;
 }
 
 .row-title {
-  color: #1c3d5a;
+  color: var(--bc-ink);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .row-title:hover {
-  color: #0096e0;
+  color: var(--bc-accent-text);
 }
 
 .att-icon {
-  color: #98a6b7;
-  margin-left: 4px;
+  color: var(--bc-ink-3);
+  margin-left: 5px;
   vertical-align: -2px;
 }
 
 .pager {
   display: flex;
   justify-content: flex-end;
-  margin-top: 14px;
+  margin-top: 16px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 900px) {
+  .pager {
+    justify-content: flex-start;
+  }
 }
 
 :deep(.issue-row) {

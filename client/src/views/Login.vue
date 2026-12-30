@@ -6,9 +6,9 @@
     <div class="login-card">
       <div class="brand">
         <div class="brand-icon">
-          <svg viewBox="0 0 24 24" width="34" height="34" fill="none">
-            <path d="M12 2 3 7v6c0 5 4 8.4 9 9 5-.6 9-4 9-9V7l-9-5Z" fill="#fff" opacity="0.95" />
-            <path d="m9 12 2 2 4-4.5" stroke="#0096e0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none">
+            <path d="M12 2.5 3.5 7v5.8c0 4.9 3.7 8.1 8.5 8.7 4.8-.6 8.5-3.8 8.5-8.7V7L12 2.5Z" fill="#faf8f4" />
+            <path d="m9 12 2 2 4-4.2" stroke="#1f1e1c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </div>
         <div class="brand-name">{{ appConfig.appName }}</div>
@@ -88,11 +88,15 @@ async function submit() {
 
 <style scoped>
 .login-page {
-  height: 100%;
+  min-height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #0067ad 0%, #0096e0 55%, #29b6f6 100%);
+  padding: 24px 16px;
+  background:
+    radial-gradient(circle at 22% 24%, rgba(226, 203, 178, 0.42), transparent 46%),
+    radial-gradient(circle at 80% 76%, rgba(196, 212, 232, 0.36), transparent 48%),
+    var(--bc-canvas);
   position: relative;
   overflow: hidden;
 }
@@ -100,29 +104,33 @@ async function submit() {
 .bg-deco {
   position: absolute;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
 }
 
 .deco-1 {
-  width: 480px;
-  height: 480px;
+  width: 440px;
+  height: 440px;
   top: -160px;
   right: -120px;
+  background: radial-gradient(circle, rgba(217, 181, 145, 0.22), transparent 70%);
 }
 
 .deco-2 {
-  width: 340px;
-  height: 340px;
-  bottom: -120px;
-  left: -80px;
+  width: 360px;
+  height: 360px;
+  bottom: -140px;
+  left: -100px;
+  background: radial-gradient(circle, rgba(155, 175, 217, 0.2), transparent 70%);
 }
 
 .login-card {
   width: 400px;
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 16px 48px rgba(0, 42, 80, 0.28);
-  padding: 40px 40px 28px;
+  max-width: 100%;
+  background: var(--bc-surface);
+  border-radius: 28px;
+  border: 1px solid var(--bc-border);
+  box-shadow: 0 24px 64px rgba(48, 38, 24, 0.08);
+  padding: 40px 36px 32px;
   position: relative;
   z-index: 1;
 }
@@ -133,47 +141,50 @@ async function submit() {
 }
 
 .brand-icon {
-  width: 64px;
-  height: 64px;
-  margin: 0 auto 12px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #0077c8, #00a6f4);
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 14px;
+  border-radius: 18px;
+  background: var(--bc-ink);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 16px rgba(0, 150, 224, 0.4);
+  box-shadow: 0 8px 20px rgba(31, 30, 28, 0.18);
 }
 
 .brand-name {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 700;
-  color: #1c3d5a;
-  letter-spacing: 0.5px;
+  color: var(--bc-ink);
+  letter-spacing: -0.03em;
 }
 
 .brand-sub {
-  font-size: 14px;
-  color: #7a8ba0;
+  font-size: 12.5px;
+  color: var(--bc-ink-3);
   margin-top: 4px;
-  letter-spacing: 6px;
+  letter-spacing: 0.25em;
+}
+
+.login-card :deep(.el-input__wrapper) {
+  border-radius: 14px;
+  padding: 2px 14px;
+  height: 44px;
 }
 
 .submit {
   width: 100%;
-  margin-top: 4px;
+  height: 44px;
+  margin-top: 6px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 8px;
-  background: linear-gradient(90deg, #0077c8, #00a6f4);
-  border: none;
-}
-
-.submit:hover {
-  opacity: 0.92;
+  letter-spacing: 6px;
+  border-radius: var(--bc-r-pill);
 }
 
 .foot {
   text-align: center;
-  color: #9fb0c3;
+  color: var(--bc-ink-3);
   font-size: 12px;
   margin-top: 22px;
 }

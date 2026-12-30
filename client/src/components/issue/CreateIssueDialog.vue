@@ -388,10 +388,11 @@ onUnmounted(revokeImages)
   align-items: center;
   gap: 8px;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--bc-ink);
 }
 .attach-area .tip {
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
   margin-top: 6px;
 }
@@ -405,10 +406,10 @@ onUnmounted(revokeImages)
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: #f5f7fa;
-  margin-bottom: 4px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--bc-subtle);
+  margin-bottom: 5px;
   font-size: 13px;
 }
 .fname {
@@ -418,48 +419,48 @@ onUnmounted(revokeImages)
   white-space: nowrap;
 }
 .fsize {
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
 }
 .rm {
   cursor: pointer;
-  color: #98a6b7;
+  color: var(--bc-ink-3);
 }
 .rm:hover {
-  color: #f56c6c;
+  color: var(--bc-terra);
 }
 
 /* 图片上传框 */
 .img-drop-zone {
   width: 100%;
-  border: 1px dashed #c6d4e2;
-  border-radius: 8px;
+  border: 1px dashed var(--bc-border-strong);
+  border-radius: 14px;
   padding: 12px;
-  background: #fafcff;
+  background: var(--bc-surface-warm);
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
   cursor: text;
 }
 .img-drop-zone:focus {
   outline: none;
-  border-color: #0096e0;
-  box-shadow: 0 0 0 2px rgba(0, 150, 224, 0.14);
+  border-color: var(--bc-ink);
+  box-shadow: 0 0 0 2px rgba(31, 30, 28, 0.1);
 }
 .img-drop-zone.drag-over {
-  border-color: #0096e0;
-  background: #ecf6fd;
+  border-color: var(--bc-ink);
+  background: var(--bc-subtle);
 }
 .drop-placeholder {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  color: #98a6b7;
+  color: var(--bc-ink-2);
   font-size: 13px;
   padding: 14px 0;
 }
 .drop-placeholder .tip,
 .img-drop-zone .tip {
-  color: #b8c6d4;
+  color: var(--bc-ink-3);
   font-size: 12px;
 }
 .img-grid {
@@ -472,9 +473,9 @@ onUnmounted(revokeImages)
   position: relative;
   width: 92px;
   height: 92px;
-  border-radius: 6px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid #e4ebf3;
+  border: 1px solid var(--bc-border);
   cursor: grab;
   flex-shrink: 0;
 }
@@ -489,27 +490,27 @@ onUnmounted(revokeImages)
 }
 .img-rm {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 4px;
+  right: 4px;
   color: #fff;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(31, 30, 28, 0.58);
   border-radius: 50%;
   cursor: pointer;
   font-size: 16px;
 }
 .img-rm:hover {
-  background: #f56c6c;
+  background: var(--bc-terra);
 }
 .img-order {
   position: absolute;
   left: 0;
   bottom: 0;
-  background: rgba(0, 150, 224, 0.85);
-  color: #fff;
+  background: rgba(31, 30, 28, 0.82);
+  color: #faf8f4;
   font-size: 11px;
   line-height: 1;
-  padding: 3px 6px;
-  border-top-right-radius: 6px;
+  padding: 3px 7px;
+  border-top-right-radius: 8px;
 }
 .img-add {
   width: 92px;
@@ -519,19 +520,20 @@ onUnmounted(revokeImages)
 .img-add-inner {
   width: 92px;
   height: 92px;
-  border: 1px dashed #c6d4e2;
-  border-radius: 6px;
+  border: 1px dashed var(--bc-border-strong);
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
   cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease;
 }
 .img-add-inner:hover {
-  border-color: #0096e0;
-  color: #0096e0;
+  border-color: var(--bc-ink);
+  color: var(--bc-ink);
 }
 </style>

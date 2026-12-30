@@ -9,6 +9,12 @@ node_modules/
 **/验收截图/*
 BugClose*
 
+# 本地 OSS 备用发布工具和配套资料
+/OSS自动发布.bat
+/scripts/oss-deploy/
+/docs/OSS自动发布指南.md
+/BugClose-OSS-*.zip
+
 # 忽略 IDE 配置文件
 .idea/
 .vscode/

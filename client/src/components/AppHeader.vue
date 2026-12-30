@@ -4,8 +4,8 @@
       <div class="logo" @click="$router.push('/')">
         <span class="logo-icon">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
-            <path d="M12 2 3 7v6c0 5 4 8.4 9 9 5-.6 9-4 9-9V7l-9-5Z" fill="#fff" opacity="0.95" />
-            <path d="m9 12 2 2 4-4.5" stroke="#0096e0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M12 2.5 3.5 7v5.8c0 4.9 3.7 8.1 8.5 8.7 4.8-.6 8.5-3.8 8.5-8.7V7L12 2.5Z" fill="#faf8f4" />
+            <path d="m9 12 2 2 4-4.2" stroke="#1f1e1c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </span>
         {{ appConfig.appName }}
@@ -35,9 +35,10 @@
 
       <el-dropdown trigger="click" @command="onCommand">
         <span class="user-entry">
-          <el-avatar :size="30" class="avatar">{{ avatarText }}</el-avatar>
+          <el-avatar :size="26" class="avatar">{{ avatarText }}</el-avatar>
           <span class="uname">{{ auth.user?.displayName }}</span>
-          <el-icon><ArrowDown /></el-icon>
+          <span v-if="auth.user" class="urole">{{ auth.user.role === 'admin' ? '管理员' : '员工' }}</span>
+          <el-icon class="uarrow"><ArrowDown /></el-icon>
         </span>
         <template #dropdown>
           <el-dropdown-menu>
@@ -108,20 +109,40 @@ async function onCommand(cmd) {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  color: #fff;
+  color: var(--bc-ink);
   outline: none;
+  padding: 4px 12px 4px 5px;
+  border-radius: var(--bc-r-pill);
+  background: var(--bc-surface);
+  border: 1px solid var(--bc-border);
+  box-shadow: var(--bc-shadow-card);
+  transition: box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.user-entry:hover {
+  border-color: var(--bc-border-strong);
+  box-shadow: var(--bc-shadow-lift);
 }
 .user-entry .uname {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bc-ink);
+}
+.user-entry .urole {
+  font-size: 11px;
+  color: var(--bc-ink-3);
+}
+.user-entry .uarrow {
+  font-size: 12px;
+  color: var(--bc-ink-3);
 }
 .avatar {
-  background: rgba(255, 255, 255, 0.25);
-  color: #fff;
-  font-weight: 600;
+  background: #e8dfd1;
+  color: #544736;
+  font-size: 12px;
+  font-weight: 700;
 }
 .meta {
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
 }
 </style>

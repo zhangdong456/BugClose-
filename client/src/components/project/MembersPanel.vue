@@ -120,7 +120,7 @@ onMounted(loadUsers)
 .sec-title {
   font-size: 15px;
   font-weight: 600;
-  color: #33475b;
+  color: var(--bc-ink);
 }
 
 .add-row {
@@ -131,12 +131,15 @@ onMounted(loadUsers)
 .uname-cell {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
+  font-weight: 500;
+  color: var(--bc-ink);
 }
 
 .mavatar {
-  background: #0096e0;
-  color: #fff;
+  background: #e8dfd1;
+  color: #544736;
   font-size: 12px;
+  font-weight: 700;
 }
 </style>

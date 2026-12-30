@@ -1,82 +1,89 @@
 # -*- coding: utf-8 -*-
-"""按云服务器目录结构打包 v12 → v13 增量升级。"""
+"""按云服务器目录结构打包 v13 → v14 增量升级（纯前端 UI 暖雾白瓷改版，零后端/数据库改动）。"""
 import os
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "BugClose-升级包-2026-12-24-v13.zip")
+OUT = os.path.join(ROOT, "BugClose-升级包-2026-12-28-v14.zip")
 
 # 仅列出本轮修改。前端构建产物另行整体打包。
 FILES = [
-    r"server\src\middleware\auth.js",
-    r"server\src\routes\issues.js",
-    r"server\scripts\test-api.js",
-    r"client\src\api\index.js",
-    r"client\src\components\issue\IssueDrawer.vue",
+    r"client\src\styles\theme.css",
     r"client\src\utils\format.js",
-    r"docs\API.md",
-    r"docs\功能测试报告.md",
+    r"client\src\components\AppHeader.vue",
+    r"client\src\components\ChangePasswordDialog.vue",
+    r"client\src\components\CreateProjectDialog.vue",
+    r"client\src\components\SeverityTag.vue",
+    r"client\src\components\StatusTag.vue",
+    r"client\src\components\TypeTag.vue",
+    r"client\src\components\WorkStatusTag.vue",
+    r"client\src\components\issue\CreateIssueDialog.vue",
+    r"client\src\components\issue\IssueDrawer.vue",
+    r"client\src\components\issue\IssueListPanel.vue",
+    r"client\src\components\project\MembersPanel.vue",
+    r"client\src\components\project\OverviewPanel.vue",
+    r"client\src\views\Admin.vue",
+    r"client\src\views\Login.vue",
+    r"client\src\views\ProjectDetail.vue",
+    r"client\src\views\Projects.vue",
 ]
 
 NODE_MODULES_DIRS = []
 
 README = r"""BugClose 缺陷管理平台
-v13 增量升级包（2026-12-24）
+v14 增量升级包（2026-12-28）— Apple 暖雾白瓷极简 UI 升级
 
-【适用范围】
-适用于已经安装 v12 的 Windows 服务器。默认目录为 D:\bugtracker。
-请一起更新后端和 client\dist，确保网页按钮与后端权限一致。
-本次不新增依赖，不需要 npm install、建表、迁移或批量修复工单。
-包中不含 .env、uploads、数据库文件和数据库脚本。
-server\scripts\test-api.js 仅供隔离测试使用，请勿在生产环境运行。
+【变更说明】
+本次升级为纯前端 UI 视觉改版（方案二：Apple 暖雾白瓷极简风格），
+覆盖登录页、我的项目、项目详情（侧栏/概况/问题列表/详情抽屉/成员管理）、
+后台管理及各类弹窗与标签组件。
+- 后端代码零改动（server\ 目录无任何修改）。
+- 数据库零改动（不建表、不改字段、不执行迁移、不触碰存量数据）。
+- 不新增任何第三方依赖，不需要 npm install。
+- 包中不含 .env、uploads、数据库文件和数据库脚本。
 
-【升级步骤】
-1. 在维护时段暂停写入，用管理员命令提示符停止应用服务。
-   D:\bugtracker\nssm.exe stop BugTrackerApp
-   D:\bugtracker\nssm.exe status BugTrackerApp
-   确认服务已停止，保持 MySQL 运行。
-2. 按现有备份流程备份数据库和 server\uploads，并备份现有 server\src、
-   server\scripts、server\.env、client\dist、client\src 和 docs（如有）。
-   确认备份可用后再继续，备份请放在部署目录之外。
-3. 将本包解压至临时目录，保持目录层次，将同名文件覆盖到 D:\bugtracker\。
-   例如 issues.js 应位于 D:\bugtracker\server\src\routes\issues.js。
-   保留原有配置、依赖、附件和数据库，勿用空目录替换整个项目。
-4. 启动并检查应用服务和日志。
-   D:\bugtracker\nssm.exe start BugTrackerApp
-   D:\bugtracker\nssm.exe status BugTrackerApp
-   确认 SERVICE_RUNNING，检查 server\server.log 并访问登录页。
-5. 通知用户用 Ctrl+F5 强制刷新，避免旧页面仍提交整张表单。
+【适用范围与零重启说明】
+适用于已经安装 v13（或兼容同一 API 契约的既有版本）且后端已按
+server\src\index.js 托管 client\dist\ 的 Windows / Linux 服务器。
+Windows 默认部署目录为 D:\bugtracker，Linux 默认目录为 /opt/bugclose。
+由于 Express 启动时会执行建缺表/补索引/种子校验，并在约 30 秒后运行
+历史图片压缩任务，本次纯前端静态升级和回滚均【无需重启后端服务】，
+直接平滑更新静态目录即可避免升级过程引入任何额外的数据库或附件写入。
+（注：此操作保证升级本身零写入，不干涉运行中既有用户业务或定时任务。）
+
+【升级步骤（Windows 示例，无需重启后端）】
+1. 在部署目录之外备份现有 D:\bugtracker\client\dist（如需同步源码再一并备份 client\src）。
+2. 将本包解压至临时目录，保持目录层次，分两步平滑覆盖到 D:\bugtracker\：
+   a) 先合并复制 client\dist\assets\ 中的新哈希文件到 D:\bugtracker\client\dist\assets\
+      （暂保留旧哈希文件，避免正在浏览页面的用户加载异步分块时报错）。
+   b) 再用新包中的 client\dist\index.html 覆盖 D:\bugtracker\client\dist\index.html 完成切换。
+   c) client\src\ 仅按需同步用于源码留档，不影响运行态。
+   切勿覆盖 server\、.env、uploads、node_modules 或用空目录替换整个项目。
+3. 无需重启 BugTrackerApp 服务，也无需触碰 MySQL。
+4. 通知用户用 Ctrl+F5 强制刷新浏览器，即可加载新版界面。
+
+【升级步骤（Linux 示例，无需重启后端）】
+1. 备份 /opt/bugclose/client/dist（按需备份 client/src）。
+2. 先合并复制 client/dist/assets/* 到 /opt/bugclose/client/dist/assets/，
+   再覆盖 /opt/bugclose/client/dist/index.html；client/src 仅按需合并。
+3. 无需重启 bugclose 服务，通知用户 Ctrl+F5 强制刷新浏览器即可。
 
 【验证方法】
-建议用测试工单验证流程，已有业务单仅做查看核对。
-1. A 开单给 B。B 完成后自动回到 A 待审核。A 手动转交 C，
-   C 可开始、暂停或直接完成。完成后 A 还可以再次转给 B 或 C。
-2. 待审核、已解决的单子手动转交后恢复「未解决 / 未开始」。
-   进行中的单子重复选择当前处理人时保留进度。
-3. 已关闭的单子可由开单人或管理员选择「转交并重开」，也可单独「重新开启」。
-   转交时目标必须是项目成员，确认后接收人可在「我的待办」中处理。
-4. 所有项目成员可编辑字段、添加和排序图片。多人修改同一字段发生冲突时，
-   先复制未保存内容，再重新打开核对。审核、转交、删除仍按各自权限判断。
-5. 旧版已转交但卡在待审核或已解决的单子，若最后一次流转记录为手动转交或指派，
-   当前处理人可直接在详情开始或完成。查看不会重写历史。日志不足时，
-   可由开单人再转交一次给原处理人。已关闭的单子需明确重开。
-6. 对照升级前记录检查历史日志、评论、日期、附件及下载。计划和截止日期按原年月日显示。
+线上环境仅做只读浏览验证；改密、新建/流转工单等写操作验收请在隔离测试库进行。
+1. 登录页：暖雾白瓷卡片与输入框样式正常显示。
+2. 我的项目：大图标/小图标切换、项目搜索、待办红点角标与封面/渐变首字母正常。
+3. 项目详情：左侧暖雾导航（活动问题蓝角标、我的待办红角标）与 5 大指标卡 + 副指标带数据准确。
+4. 问题列表与抽屉：多维筛选、排序、分页、点击行弹出悬浮圆角详情抽屉、历史评论/日志与附件预览正常。
+5. 后台管理：员工管理、项目管理、系统配置标签页只读核对显示正常。
 
-【回滚】
-停止 BugTrackerApp，恢复备份的 v12 应用代码、前端及相关文档，再启动并强制刷新。
-此次升级无需数据库回滚。代码回滚时保留当前数据库和附件，避免覆盖升级后产生的新数据。
-若业务数据需要单独恢复，请先保留现状并核对期间新增内容。
+【回滚（无需重启后端）】
+将备份的旧版 client\dist\index.html 覆盖回部署目录即可立即切回旧版（因旧哈希 assets 仍保留，
+已打开页面不会中断；若曾清理过旧 assets，则先补回旧版 client\dist\assets 再恢复 index.html），
+随后通知用户 Ctrl+F5 强制刷新。全程无需重启服务，也无需任何数据库回滚。
 
 【包含文件】
-server\src\middleware\auth.js
-server\src\routes\issues.js
-server\scripts\test-api.js
-client\dist\（完整构建产物）
-client\src\api\index.js
-client\src\components\issue\IssueDrawer.vue
-client\src\utils\format.js
-docs\API.md
-docs\功能测试报告.md
+client\dist\（完整生产构建产物）
+client\src\（本轮修改的 18 个前端源码文件）
 升级说明.txt
 """
 

@@ -434,7 +434,7 @@ onMounted(() => {
 
 <style scoped>
 .admin-card {
-  padding: 8px 20px 20px;
+  padding: 12px 22px 22px;
 }
 
 .pane-toolbar {
@@ -445,7 +445,7 @@ onMounted(() => {
 
 .reset-tip {
   font-size: 13px;
-  color: #5d7086;
+  color: var(--bc-ink-2);
 }
 
 .p-cell {
@@ -455,17 +455,19 @@ onMounted(() => {
 }
 
 .mini-cover {
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
   overflow: hidden;
   flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(48, 38, 24, 0.08);
 }
 
 .mini-cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
 .mini-cover span {
@@ -481,12 +483,12 @@ onMounted(() => {
 
 .pname {
   font-weight: 600;
-  color: #1c3d5a;
-  font-size: 13px;
+  color: var(--bc-ink);
+  font-size: 13.5px;
 }
 
 .pdesc {
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
   max-width: 320px;
   overflow: hidden;
@@ -496,7 +498,7 @@ onMounted(() => {
 
 .set-tip {
   margin-left: 12px;
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
 }
 </style>

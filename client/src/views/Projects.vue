@@ -29,32 +29,33 @@
 
         <!-- 卡片模式 -->
         <div v-else-if="viewMode === 'card'" class="card-grid">
-          <el-badge
+          <div
             v-for="p in projects"
             :key="p.id"
-            :value="p.assignedToMeCount || 0"
-            :max="99"
-            class="count-badge card-badge"
-            :class="{ 'badge-zero': !(p.assignedToMeCount > 0) }"
+            class="proj-card"
+            @click="openProject(p)"
           >
-            <div class="proj-card" @click="openProject(p)">
-              <div class="cover">
+            <div class="card-top">
+              <div class="card-icon">
                 <img v-if="p.cover" :src="p.cover" alt="" />
                 <span v-else class="cover-initial" :style="{ background: coverColor(p.name) }">
                   {{ coverInitial(p.name) }}
                 </span>
-                <el-tag v-if="p.status === '归档'" class="arch-tag" type="info" size="small" effect="dark">已归档</el-tag>
               </div>
-              <div class="info">
-                <div class="pname" :title="p.name">{{ p.name }}</div>
-                <div class="pdesc" :title="p.description">{{ p.description || '暂无描述' }}</div>
-                <div class="meta">
-                  <span><el-icon><User /></el-icon>{{ p.memberCount }} 成员</span>
-                  <span><el-icon><Document /></el-icon>{{ p.issueCount }} 问题</span>
-                </div>
+              <div class="card-badges">
+                <span v-if="p.assignedToMeCount > 0" class="todo-chip">
+                  {{ p.assignedToMeCount > 99 ? '99+' : p.assignedToMeCount }} 待办
+                </span>
+                <span v-if="p.status === '归档'" class="bc-tag bc-tag--info">已归档</span>
               </div>
             </div>
-          </el-badge>
+            <div class="pname" :title="p.name">{{ p.name }}</div>
+            <div class="pdesc" :title="p.description">{{ p.description || '暂无描述' }}</div>
+            <div class="meta">
+              <span><el-icon><User /></el-icon>{{ p.memberCount }} 成员</span>
+              <span><el-icon><Document /></el-icon>{{ p.issueCount }} 问题</span>
+            </div>
+          </div>
         </div>
 
         <!-- 列表模式 -->
@@ -71,15 +72,11 @@
             </div>
             <div class="row-main">
               <div class="pname">
-                <el-badge
-                  :value="p.assignedToMeCount || 0"
-                  :max="99"
-                  class="count-badge row-badge"
-                  :class="{ 'badge-zero': !(p.assignedToMeCount > 0) }"
-                >
-                  <span>{{ p.name }}</span>
-                </el-badge>
-                <el-tag v-if="p.status === '归档'" type="info" size="small" effect="plain">已归档</el-tag>
+                <span class="pname-text">{{ p.name }}</span>
+                <span v-if="p.assignedToMeCount > 0" class="todo-chip compact">
+                  {{ p.assignedToMeCount > 99 ? '99+' : p.assignedToMeCount }}
+                </span>
+                <span v-if="p.status === '归档'" class="bc-tag bc-tag--info">已归档</span>
               </div>
               <div class="pdesc">{{ p.description || '暂无描述' }}</div>
             </div>
@@ -171,36 +168,52 @@ onUnmounted(() => {
 
 .card-grid {
   display: grid;
-  /* 固定列宽 + 左对齐：避免项目少时卡片被 1fr 拉伸、视觉间距过大 */
-  grid-template-columns: repeat(auto-fill, 230px);
+  grid-template-columns: repeat(auto-fill, minmax(236px, 268px));
   gap: 16px;
   justify-content: start;
 }
 
 .proj-card {
-  background: #fff;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 1px 4px rgba(0, 41, 77, 0.08);
+  background: var(--bc-surface);
+  border-radius: 22px;
+  border: 1px solid var(--bc-border);
+  box-shadow: var(--bc-shadow-card);
+  padding: 18px;
   cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  display: flex;
+  flex-direction: column;
 }
 
 .proj-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 8px 20px rgba(0, 41, 77, 0.16);
+  box-shadow: var(--bc-shadow-lift);
+  border-color: var(--bc-border-strong);
 }
 
-.cover {
-  height: 130px;
-  position: relative;
-  background: #eef2f6;
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
-.cover img {
+.card-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--bc-subtle);
+  box-shadow: 0 4px 12px rgba(48, 38, 24, 0.08);
+}
+
+.card-icon img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
 .cover-initial {
@@ -210,86 +223,115 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   color: #fff;
-  font-size: 52px;
+  font-size: 21px;
   font-weight: 700;
 }
 
-.arch-tag {
-  position: absolute;
-  top: 10px;
-  right: 10px;
+.card-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
-.info {
-  padding: 12px 14px 14px;
+.todo-chip {
+  min-width: 22px;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: var(--bc-r-pill);
+  background: var(--bc-terra);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(214, 69, 58, 0.28);
+}
+
+.todo-chip.compact {
+  height: 19px;
+  padding: 0 6px;
+  font-size: 11px;
 }
 
 .pname {
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 600;
-  color: #1c3d5a;
+  color: var(--bc-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  letter-spacing: -0.01em;
 }
 
 .pdesc {
-  font-size: 12px;
-  color: #98a6b7;
-  margin-top: 4px;
-  height: 18px;
+  font-size: 12.5px;
+  color: var(--bc-ink-3);
+  margin-top: 5px;
+  line-height: 1.5;
+  height: 37px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .meta {
   display: flex;
   gap: 16px;
-  margin-top: 10px;
-  color: #7a8ba0;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bc-border);
+  color: var(--bc-ink-2);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .meta span {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .list-wrap {
-  padding: 4px 16px;
+  padding: 10px 14px;
 }
 
 .proj-row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px 4px;
-  border-bottom: 1px solid #f0f2f5;
+  padding: 12px 12px;
+  border-radius: 14px;
   cursor: pointer;
+  transition: background 0.14s ease;
 }
 
-.proj-row:last-child {
-  border-bottom: none;
+.proj-row + .proj-row {
+  border-top: 1px solid var(--bc-divider);
 }
 
 .proj-row:hover {
-  background: #f7fafd;
+  background: var(--bc-canvas);
 }
 
 .mini-cover {
-  width: 44px;
-  height: 44px;
-  border-radius: 6px;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
   overflow: hidden;
   flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(48, 38, 24, 0.08);
 }
 
 .mini-cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
 .mini-cover span {
@@ -299,7 +341,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   color: #fff;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
 }
 
@@ -314,44 +356,28 @@ onUnmounted(() => {
   gap: 8px;
 }
 
+.row-main .pname-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .row-main .pdesc {
   height: auto;
+  margin-top: 2px;
+  -webkit-line-clamp: 1;
 }
 
 .row-meta {
   width: 90px;
-  color: #7a8ba0;
+  color: var(--bc-ink-2);
   font-size: 13px;
   text-align: center;
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .go {
-  color: #b8c6d4;
-}
-
-/* 分配给我红色数字角标 */
-.count-badge :deep(.el-badge__content) {
-  z-index: 2;
-  border: none;
-  box-shadow: 0 2px 6px rgba(245, 63, 63, 0.4);
-}
-.badge-zero :deep(.el-badge__content) {
-  display: none;
-}
-.card-badge {
-  display: block;
-}
-.card-badge :deep(.el-badge__content) {
-  top: 12px;
-  right: 14px;
-  transform: none;
-}
-.row-badge {
-  display: inline-block;
-}
-.row-badge :deep(.el-badge__content) {
-  top: 4px;
-  transform: translateX(60%);
+  color: var(--bc-ink-3);
 }
 </style>

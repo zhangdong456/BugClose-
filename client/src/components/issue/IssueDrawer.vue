@@ -866,81 +866,102 @@ async function removeAttachment(att) {
 .assign-tip {
   margin: 0 0 12px;
   line-height: 1.6;
-  color: var(--el-text-color-regular);
+  color: var(--bc-ink-2);
 }
 
 .drawer-body {
   height: 100%;
   display: flex;
   flex-direction: column;
+  background: var(--bc-surface-warm);
 }
 
 .drawer-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 20px;
-  border-bottom: 1px solid #eef1f5;
-  background: #fafcff;
+  gap: 10px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--bc-border);
+  background: var(--bc-surface);
 }
 
 .actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--bc-border);
+  background: var(--bc-canvas);
   cursor: pointer;
-  color: #98a6b7;
-  font-size: 18px;
+  color: var(--bc-ink-2);
+  font-size: 15px;
+  flex-shrink: 0;
+  transition: background 0.16s ease, color 0.16s ease;
 }
 
 .close-btn:hover {
-  color: #33475b;
+  background: var(--bc-hover);
+  color: var(--bc-ink);
 }
 
 .drawer-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 20px 24px 30px;
+  padding: 20px 24px 32px;
 }
 
 .title-block .id-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
 .seq {
-  font-size: 20px;
+  font-family: var(--bc-mono);
+  font-size: 15px;
   font-weight: 700;
-  color: #0096e0;
+  color: var(--bc-ink-3);
 }
 
 .title {
-  margin: 8px 0 6px;
-  font-size: 20px;
-  color: #1c3d5a;
+  margin: 10px 0 6px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--bc-ink);
   line-height: 1.4;
 }
 
 .sub {
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
   display: flex;
   gap: 16px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .section {
-  margin-top: 22px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--bc-border);
 }
 
 .sec-title {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #33475b;
+  color: var(--bc-ink-3);
   margin-bottom: 10px;
   display: flex;
   align-items: center;
@@ -948,15 +969,16 @@ async function removeAttachment(att) {
 }
 
 .desc {
-  background: #f8fafc;
-  border-radius: 6px;
-  padding: 12px 14px;
-  color: #33475b;
-  font-size: 14px;
+  background: var(--bc-surface);
+  border: 1px solid var(--bc-border);
+  border-radius: 16px;
+  padding: 14px 16px;
+  color: var(--bc-ink);
+  font-size: 13.5px;
 }
 
 .empty-text {
-  color: #b8c6d4;
+  color: var(--bc-ink-3);
   font-size: 13px;
 }
 
@@ -964,6 +986,10 @@ async function removeAttachment(att) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px 24px;
+  background: var(--bc-surface);
+  border: 1px solid var(--bc-border);
+  border-radius: 16px;
+  padding: 14px 16px;
 }
 
 .field {
@@ -973,12 +999,14 @@ async function removeAttachment(att) {
 
 .field .k {
   width: 76px;
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   flex-shrink: 0;
 }
 
 .field .v {
-  color: #33475b;
+  color: var(--bc-ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .attach-list {
@@ -995,22 +1023,26 @@ async function removeAttachment(att) {
 }
 
 .g-item {
-  width: 120px;
+  width: 128px;
+  background: var(--bc-surface);
+  border: 1px solid var(--bc-border);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: var(--bc-shadow-card);
 }
 
 .g-thumb {
-  width: 120px;
-  height: 120px;
-  border-radius: 6px;
-  border: 1px solid #eef1f5;
+  width: 114px;
+  height: 114px;
+  border-radius: 10px;
   cursor: zoom-in;
   display: block;
 }
 
 .g-meta {
-  font-size: 12px;
-  color: #98a6b7;
-  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--bc-ink-2);
+  margin-top: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1019,31 +1051,33 @@ async function removeAttachment(att) {
 .g-ops {
   display: flex;
   gap: 2px;
+  margin-top: 2px;
 }
 
 .attach-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid #eef1f5;
-  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--bc-surface);
+  border: 1px solid var(--bc-border);
+  border-radius: 14px;
 }
 
 .thumb {
   width: 44px;
   height: 44px;
-  border-radius: 4px;
+  border-radius: 10px;
   flex-shrink: 0;
   cursor: zoom-in;
 }
 
 .file-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 4px;
-  background: #eef4fa;
-  color: #0096e0;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--bc-subtle);
+  color: var(--bc-ink-2);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1057,22 +1091,23 @@ async function removeAttachment(att) {
 
 .aname {
   font-size: 13px;
-  color: #33475b;
+  font-weight: 500;
+  color: var(--bc-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ameta {
-  font-size: 12px;
-  color: #98a6b7;
+  font-size: 11.5px;
+  color: var(--bc-ink-3);
   margin-top: 2px;
 }
 
 .comment-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   margin-bottom: 14px;
 }
 
@@ -1082,10 +1117,16 @@ async function removeAttachment(att) {
 }
 
 .cavatar {
-  background: #0096e0;
-  color: #fff;
+  background: #e8dfd1;
+  color: #544736;
+  font-weight: 700;
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: 12px;
+}
+
+.cbody {
+  flex: 1;
+  min-width: 0;
 }
 
 .chead {
@@ -1097,21 +1138,23 @@ async function removeAttachment(att) {
 .cname {
   font-size: 13px;
   font-weight: 600;
-  color: #33475b;
+  color: var(--bc-ink);
 }
 
 .ctime {
-  font-size: 12px;
-  color: #b8c6d4;
+  font-size: 11.5px;
+  color: var(--bc-ink-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .ccontent {
-  margin-top: 4px;
+  margin-top: 5px;
   font-size: 13px;
-  color: #33475b;
-  background: #f8fafc;
-  border-radius: 6px;
-  padding: 8px 12px;
+  color: var(--bc-ink);
+  background: var(--bc-surface);
+  border: 1px solid var(--bc-border);
+  border-radius: 14px;
+  padding: 10px 14px;
 }
 
 .comment-input {
@@ -1121,28 +1164,32 @@ async function removeAttachment(att) {
 }
 
 .log-timeline {
-  padding-left: 4px;
+  padding: 12px 16px 4px;
+  background: var(--bc-surface);
+  border: 1px solid var(--bc-border);
+  border-radius: 16px;
 }
 
 .log-user {
   font-weight: 600;
-  color: #33475b;
+  color: var(--bc-ink);
   margin-right: 6px;
 }
 
 .log-action {
-  color: #0096e0;
+  color: var(--bc-accent-text);
+  font-weight: 500;
   margin-right: 6px;
 }
 
 .log-detail {
-  color: #7a8ba0;
+  color: var(--bc-ink-2);
   font-size: 13px;
 }
 
 /* 编辑弹窗：附件区 */
 .attach-area .tip {
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
   margin-top: 6px;
 }
@@ -1156,10 +1203,10 @@ async function removeAttachment(att) {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: #f5f7fa;
-  margin-bottom: 4px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--bc-subtle);
+  margin-bottom: 5px;
   font-size: 13px;
 }
 .fname {
@@ -1169,48 +1216,48 @@ async function removeAttachment(att) {
   white-space: nowrap;
 }
 .fsize {
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
 }
 .rm {
   cursor: pointer;
-  color: #98a6b7;
+  color: var(--bc-ink-3);
 }
 .rm:hover {
-  color: #f56c6c;
+  color: var(--bc-terra);
 }
 
 /* 编辑弹窗：图片上传框 */
 .img-drop-zone {
   width: 100%;
-  border: 1px dashed #c6d4e2;
-  border-radius: 8px;
+  border: 1px dashed var(--bc-border-strong);
+  border-radius: 14px;
   padding: 12px;
-  background: #fafcff;
+  background: var(--bc-surface-warm);
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
   cursor: text;
 }
 .img-drop-zone:focus {
   outline: none;
-  border-color: #0096e0;
-  box-shadow: 0 0 0 2px rgba(0, 150, 224, 0.14);
+  border-color: var(--bc-ink);
+  box-shadow: 0 0 0 2px rgba(31, 30, 28, 0.1);
 }
 .img-drop-zone.drag-over {
-  border-color: #0096e0;
-  background: #ecf6fd;
+  border-color: var(--bc-ink);
+  background: var(--bc-subtle);
 }
 .drop-placeholder {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  color: #98a6b7;
+  color: var(--bc-ink-2);
   font-size: 13px;
   padding: 14px 0;
 }
 .drop-placeholder .tip,
 .img-drop-zone .tip {
-  color: #b8c6d4;
+  color: var(--bc-ink-3);
   font-size: 12px;
 }
 .img-grid {
@@ -1223,9 +1270,9 @@ async function removeAttachment(att) {
   position: relative;
   width: 92px;
   height: 92px;
-  border-radius: 6px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid #e4ebf3;
+  border: 1px solid var(--bc-border);
   cursor: grab;
   flex-shrink: 0;
 }
@@ -1240,27 +1287,27 @@ async function removeAttachment(att) {
 }
 .img-rm {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 4px;
+  right: 4px;
   color: #fff;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(31, 30, 28, 0.58);
   border-radius: 50%;
   cursor: pointer;
   font-size: 16px;
 }
 .img-rm:hover {
-  background: #f56c6c;
+  background: var(--bc-terra);
 }
 .img-order {
   position: absolute;
   left: 0;
   bottom: 0;
-  background: rgba(0, 150, 224, 0.85);
-  color: #fff;
+  background: rgba(31, 30, 28, 0.82);
+  color: #faf8f4;
   font-size: 11px;
   line-height: 1;
-  padding: 3px 6px;
-  border-top-right-radius: 6px;
+  padding: 3px 7px;
+  border-top-right-radius: 8px;
 }
 .img-add {
   width: 92px;
@@ -1270,19 +1317,20 @@ async function removeAttachment(att) {
 .img-add-inner {
   width: 92px;
   height: 92px;
-  border: 1px dashed #c6d4e2;
-  border-radius: 6px;
+  border: 1px dashed var(--bc-border-strong);
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  color: #98a6b7;
+  color: var(--bc-ink-3);
   font-size: 12px;
   cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease;
 }
 .img-add-inner:hover {
-  border-color: #0096e0;
-  color: #0096e0;
+  border-color: var(--bc-ink);
+  color: var(--bc-ink);
 }
 </style>

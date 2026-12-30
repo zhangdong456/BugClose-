@@ -67,8 +67,15 @@ export const formatSize = (bytes) => {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-// 项目首字母色块
-const COVER_COLORS = ['#0096e0', '#7c5cfc', '#00b8a2', '#f6a13c', '#e8617a', '#5b8ff9']
+// 项目首字母色块（暖雾白瓷低饱和柔光渐变）
+const COVER_COLORS = [
+  'linear-gradient(145deg, #d9b591, #b88c62)',
+  'linear-gradient(145deg, #9bafd9, #6b82b8)',
+  'linear-gradient(145deg, #8cbfa4, #5b9677)',
+  'linear-gradient(145deg, #c7a6d4, #9673ad)',
+  'linear-gradient(145deg, #df9d93, #be7167)',
+  'linear-gradient(145deg, #a3b8b2, #738f87)'
+]
 export const coverColor = (name) => {
   let hash = 0
   for (const ch of String(name || '')) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
