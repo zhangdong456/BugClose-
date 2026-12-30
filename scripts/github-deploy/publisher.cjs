@@ -48,8 +48,10 @@ function makeInstaller(temp) {
     ];
     atomic(path.join(dir,action+'.bat'),lines.join('\r\n'));
   }
-  const manual = fs.readFileSync(path.join(root,'docs/GitHub自动发布指南.md'),'utf8');
-  atomic(path.join(dir,'README.txt'),'\ufeff'+manual.replace(/\r?\n/g,'\r\n'));
+  const manual = path.join(root,'docs/GitHub自动发布指南.md');
+  if (fs.existsSync(manual)) {
+    atomic(path.join(dir,'README.txt'),'\ufeff'+fs.readFileSync(manual,'utf8').replace(/\r?\n/g,'\r\n'));
+  }
   const zip = path.join(temp,'server.zip');
   execFileSync(ps,['-NoProfile','-NonInteractive','-Command',
     '$ErrorActionPreference="Stop"; Add-Type -AssemblyName System.IO.Compression.FileSystem; '+

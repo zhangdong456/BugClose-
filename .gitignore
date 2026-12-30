@@ -15,6 +15,9 @@ BugClose*
 /docs/OSS自动发布指南.md
 /BugClose-OSS-*.zip
 
+# 仅在本地保留 GitHub 发布指南
+/docs/GitHub自动发布指南.md
+
 # 忽略 IDE 配置文件
 .idea/
 .vscode/
